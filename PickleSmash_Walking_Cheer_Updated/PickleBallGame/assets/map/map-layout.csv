@@ -16,7 +16,7 @@ house_red_roof,464,792,138,205,1000,true,0
 palm_tree,1144,520,100,100,620,true,0
 church,728,736,219,241,881,true,0
 wooden_house,976,720,147,127,871,true,0
-provincial_pavilion,1328,704,485,209,933,true,0
+provincial_pavilion,1336,704,485,209,933,true,0
 bench,1352,912,66,34,976,true,0
 street_lamp,1824,944,22,72,884,true,0
 tree_large,1083,447,74,108,555,true,0
@@ -27,7 +27,7 @@ grass_tile,1168,536,49,82,618,false,0
 grass_tile,712,360,100,100,460,false,0
 tree_large,1120,376,116,188,600,true,0
 palm_tree,736,520,82,82,620,true,0
-palm_tree,736,376,78,78,524,true,0
+palm_tree,752,392,78,78,524,true,0
 grass_tile,872,360,100,100,460,false,0
 grass_tile,952,360,100,100,460,false,0
 grass_tile,1032,360,100,100,460,false,0
@@ -109,8 +109,7 @@ street_lamp,1640,208,27,93,364,true,0
 bush_low,800,584,79,44,648,true,0
 bush_low,744,584,79,44,664,true,0
 bush_low,712,584,79,44,680,true,0
-bush_low,784,352,79,44,696,true,0
-bush_low,720,352,79,44,550,true,0
+bush_low,784,368,79,44,696,true,0
 bush_small,413,460,53,50,510,true,0
 bush_small,736,424,40,38,643,true,0
 bush_small,760,448,40,38,659,true,0
@@ -203,8 +202,6 @@ bush_long_flowering,1680,952,97,44,652,true,0
 bush_long_flowering,1752,952,97,44,668,true,0
 bench,1720,912,66,34,992,true,0
 palm_tree,1296,840,72,98,996,true,0
-tree_large,1760,640,88,130,620,true,0
-tree_large,1304,640,88,130,636,true,0
 grass_tile_alt,1464,368,198,200,666,false,0
 grass_tile_alt,1592,368,198,200,682,false,0
 grass_tile_alt,1656,368,198,200,698,false,0
@@ -333,7 +330,6 @@ bench,792,568,62,32,574,true,0
 city_level_complex,1432,368,300,178,800,true,0
 palm_tree,1144,520,100,100,620,true,0
 crop_rows,952,848,239,157,1016,true,0
-provincial_pavilion,1328,704,485,209,933,true,0
 bench,1352,912,66,34,976,true,0
 street_lamp,1808,432,22,72,884,true,0
 tree_large,1083,447,74,108,555,true,0
@@ -421,7 +417,6 @@ street_lamp,1640,208,27,93,364,true,0
 bush_low,800,584,79,44,648,true,0
 bush_low,744,584,79,44,664,true,0
 bush_low,712,584,79,44,680,true,0
-bush_low,784,352,79,44,696,true,0
 bush_small,413,460,53,50,510,true,0
 bush_small,736,424,40,38,643,true,0
 bush_small,760,448,40,38,659,true,0
@@ -514,7 +509,6 @@ bush_long_flowering,1680,952,97,44,652,true,0
 bush_long_flowering,1752,952,97,44,668,true,0
 bench,1720,912,66,34,992,true,0
 palm_tree,1296,840,72,98,996,true,0
-tree_large,1760,640,88,130,620,true,0
 tree_large,1728,336,88,130,850,true,0
 grass_tile_alt,1320,368,198,200,650,false,0
 grass_tile_alt,1464,368,198,200,666,false,0
@@ -532,7 +526,6 @@ bush_long_flowering,1384,536,97,44,968,true,0
 bush_long_flowering,1672,536,97,44,984,true,0
 bench,1336,496,66,34,992,true,0
 bench,1744,496,66,34,1008,true,0
-tree_large,1320,656,88,130,652,true,0
 tree_large,1344,368,73,107,866,true,0
 grass_tile_alt,152,664,295,298,534,false,0
 grass_tile_alt,440,672,233,235,526,false,0
@@ -659,7 +652,6 @@ sidewalk_tile,1544,936,63,62,782,false,0
 sidewalk_tile,1544,904,63,62,773,false,0
 road_straight,1936,288,95,97,813,false,0
 road_straight,1992,288,95,97,829,false,0
-palm_tree,1936,568,91,124,1009,true,0
 tree_large,1928,368,88,130,462,true,0
 bench,1960,408,92,47,452,true,0
 tree_large,1960,472,88,130,1000,true,0
@@ -697,24 +689,22 @@ grass_tile,304,432,109,111,452,false,0
 grass_tile,360,368,189,193,468,false,0
 house_red_roof,344,384,115,172,750,true,0
 fountain,864,352,224,278,560,true,0
-provincial_pavilion,1336,704,485,209,933,true,0
 palm_tree,704,520,100,100,620,true,0
-palm_tree,704,344,100,100,524,true,0
 street_lamp,720,480,35,84,619,true,0
 street_lamp,720,400,35,84,635,true,0
-bush_low,728,352,79,44,503,true,0
-bush_small,712,400,40,38,627,true,0
+bush_low,728,368,79,44,503,true,0
+bush_small,720,400,40,38,627,true,0
 bush_small,712,552,40,38,609,true,0
 flower_patch,1285,388,41,40,428,true,0
-tree_large,1784,696,63,93,620,true,0
+tree_large,1776,704,63,93,620,true,0
 grass_tile_alt,1304,368,198,200,650,false,0
 grass_tile_alt,1296,392,198,200,714,false,0
 bush_long,1808,280,60,27,500,true,0
 road_straight,1856,608,95,97,544,false,90
 grass_tile_alt,1304,392,198,200,714,false,0
-tree_large,1312,688,88,130,652,true,0
+tree_large,1312,696,88,130,652,true,0
 tree_large,1328,344,88,130,866,true,0
-palm_tree,1944,568,91,124,707,true,0
+palm_tree,1944,568,91,124,1200,true,0
 fence,181,463,109,41,504,true,0
 fence,-16,1112,109,41,1000,true,0
 fence,72,1112,109,41,1016,true,0

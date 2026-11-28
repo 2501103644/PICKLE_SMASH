@@ -17,7 +17,7 @@ import javax.swing.*;
  * - 64 x 36 world made from separate 32-pixel ground, road, and water layers
  * - Connected training, Barangay, residential, plaza, city, church, farm, and
  * provincial districts using the supplied map asset pack
- * - Walkable 4-directional Pickleball Athlete (WASD / Arrow Keys, Shift to Jog)
+ * - Walkable 4-directional character (WASD / Arrow Keys)
  * - Smooth Zoomed-In Follow Camera (Mouse Wheel or +/- to zoom, M for Full Map)
  * - Interactive Landmark Inspection ([E] or [SPACE]) and F12 PNG Export
  *
@@ -43,12 +43,8 @@ public class PickleSmashCityMap extends JPanel
     private long mapLayoutModified = Long.MIN_VALUE;
     private long mapLayoutLength = -1;
     private long lastMapLayoutCheck;
-    private BufferedImage basePlayerIdleSprite;
-    private BufferedImage playerIdleSprite;
-    private BufferedImage[] basePlayerWalkSprites;
-    private BufferedImage[] playerWalkSprites;
-    private BufferedImage[] playerWalkUpSprites;
-    private BufferedImage[] playerWalkDownSprites;
+    private BufferedImage[][][] basePlayerAnimationSprites;
+    private BufferedImage[][][] playerAnimationSprites;
 
     // Game loop state
     private Thread gameThread;
@@ -80,10 +76,9 @@ public class PickleSmashCityMap extends JPanel
     private int playerDir = 0; // 0=Down, 1=Up, 2=Left, 3=Right
     private double walkAnimTimer = 0.0;
     private boolean isMoving = false;
-    private boolean isJogging = false;
 
     // Input flags
-    private boolean keyUp, keyDown, keyLeft, keyRight, keyShift;
+    private boolean keyUp, keyDown, keyLeft, keyRight, keySpaceDown;
     private boolean debugEnabled;
 
     // ------------------------------------------------------------------------
@@ -196,145 +191,194 @@ public class PickleSmashCityMap extends JPanel
         playerDir = 1;
         walkAnimTimer = 0.0;
         isMoving = false;
-        isJogging = false;
     }
 
     private void loadPlayerSprites() {
-        BufferedImage spriteSheet = AssetLoader.loadImage("spritesheet");
+        BufferedImage spriteSheet = AssetLoader.loadImage("map/character/player_walk_sheet");
         if (spriteSheet == null) {
-            throw new IllegalStateException("Could not load assets/spritesheet.png");
+            throw new IllegalStateException("Could not load assets/map/character/player_walk_sheet.png");
         }
 
-        BufferedImage[][] spriteGrid = AssetLoader.extractSpriteGrid(
-                AssetLoader.stripWhiteBackground(spriteSheet, 22), 3, 3);
-        if (spriteGrid == null || spriteGrid[0][0] == null) {
-            throw new IllegalStateException("Could not extract the Home screen idle character sprite.");
-        }
-        basePlayerIdleSprite = spriteGrid[0][0];
+        int[][] animationRows = {
+            { 68, 200 },
+            { 240, 380 }
+        };
+        int[][] directionColumns = {
+            { 80, 344 },
+            { 355, 620 },
+            { 625, 890 },
+            { 900, 1152 }
+        };
+        int[] sheetDirectionByPlayerDirection = { 0, 1, 2, 3 };
+        basePlayerAnimationSprites = new BufferedImage[animationRows.length][4][];
 
-        basePlayerWalkSprites = new BufferedImage[4];
-        for (int i = 0; i < basePlayerWalkSprites.length; i++) {
-            basePlayerWalkSprites[i] = AssetLoader.loadImage("walk_red_" + i);
-            if (basePlayerWalkSprites[i] == null) {
-                throw new IllegalStateException("Could not load assets/walk_red_" + i + ".png");
+        for (int animation = 0; animation < animationRows.length; animation++) {
+            for (int direction = 0; direction < sheetDirectionByPlayerDirection.length; direction++) {
+                int[] column = directionColumns[sheetDirectionByPlayerDirection[direction]];
+                basePlayerAnimationSprites[animation][direction] = extractCharacterFrames(
+                        spriteSheet, animationRows[animation][0], animationRows[animation][1],
+                        column[0], column[1]);
             }
         }
         setPlayerJerseyColor(new Color(220, 38, 38));
+    }
+
+    private BufferedImage[] extractCharacterFrames(
+            BufferedImage sheet, int top, int bottom, int left, int right) {
+        List<int[]> bands = new ArrayList<>();
+        int bandStart = -1;
+        for (int x = left; x < right; x++) {
+            int differentPixels = 0;
+            for (int y = top; y < bottom; y++) {
+                if (!isSheetBackground(sheet.getRGB(x, y))) {
+                    differentPixels++;
+                }
+            }
+            boolean active = differentPixels >= 20;
+            if (active && bandStart < 0) {
+                bandStart = x;
+            } else if (!active && bandStart >= 0) {
+                addFrameBand(bands, bandStart, x - 1);
+                bandStart = -1;
+            }
+        }
+        if (bandStart >= 0) {
+            addFrameBand(bands, bandStart, right - 1);
+        }
+        if (bands.size() < 3 || bands.size() > 4) {
+            throw new IllegalStateException(
+                    "Could not identify the character frames in the city-map sprite sheet.");
+        }
+
+        BufferedImage[] frames = new BufferedImage[bands.size()];
+        int maxFrameWidth = 0;
+        int maxFrameHeight = 0;
+        Rectangle[] bounds = new Rectangle[bands.size()];
+        for (int frame = 0; frame < bands.size(); frame++) {
+            int minY = bottom;
+            int maxY = top - 1;
+            int minX = bands.get(frame)[0];
+            int maxX = bands.get(frame)[1];
+            for (int y = top; y < bottom; y++) {
+                for (int x = minX; x <= maxX; x++) {
+                    if (!isSheetBackground(sheet.getRGB(x, y))) {
+                        minY = Math.min(minY, y);
+                        maxY = Math.max(maxY, y);
+                    }
+                }
+            }
+            if (maxY < minY) {
+                throw new IllegalStateException("The city-map sprite sheet contains an empty character frame.");
+            }
+            bounds[frame] = new Rectangle(minX, minY, maxX - minX + 1, maxY - minY + 1);
+            maxFrameWidth = Math.max(maxFrameWidth, bounds[frame].width);
+            maxFrameHeight = Math.max(maxFrameHeight, bounds[frame].height);
+        }
+
+        for (int frame = 0; frame < bounds.length; frame++) {
+            Rectangle frameBounds = bounds[frame];
+            BufferedImage cropped = sheet.getSubimage(
+                    frameBounds.x, frameBounds.y, frameBounds.width, frameBounds.height);
+            BufferedImage transparentFrame = removeSheetBackground(cropped);
+            BufferedImage alignedFrame = new BufferedImage(
+                    maxFrameWidth, maxFrameHeight, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D frameGraphics = alignedFrame.createGraphics();
+            frameGraphics.drawImage(transparentFrame,
+                    (maxFrameWidth - frameBounds.width) / 2,
+                    maxFrameHeight - frameBounds.height, null);
+            frameGraphics.dispose();
+            frames[frame] = alignedFrame;
+        }
+        return frames;
+    }
+
+    private void addFrameBand(List<int[]> bands, int start, int end) {
+        if (end - start + 1 >= 18) {
+            bands.add(new int[] { start, end });
+        }
+    }
+
+    private BufferedImage removeSheetBackground(BufferedImage source) {
+        int width = source.getWidth();
+        int height = source.getHeight();
+        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        boolean[] visited = new boolean[width * height];
+        int[] queue = new int[width * height];
+        int queueEnd = 0;
+
+        for (int x = 0; x < width; x++) {
+            queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x, 0);
+            queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x, height - 1);
+        }
+        for (int y = 1; y < height - 1; y++) {
+            queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, 0, y);
+            queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, width - 1, y);
+        }
+
+        for (int cursor = 0; cursor < queueEnd; cursor++) {
+            int x = queue[cursor] % width;
+            int y = queue[cursor] / width;
+            if (x > 0) {
+                queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x - 1, y);
+            }
+            if (x + 1 < width) {
+                queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x + 1, y);
+            }
+            if (y > 0) {
+                queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x, y - 1);
+            }
+            if (y + 1 < height) {
+                queueEnd = enqueueBackgroundPixel(source, visited, queue, queueEnd, x, y + 1);
+            }
+        }
+
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (!visited[y * width + x]) {
+                    result.setRGB(x, y, source.getRGB(x, y));
+                }
+            }
+        }
+        return result;
+    }
+
+    private int enqueueBackgroundPixel(
+            BufferedImage source, boolean[] visited, int[] queue,
+            int queueEnd, int x, int y) {
+        int index = y * source.getWidth() + x;
+        if (!visited[index] && isSheetBackground(source.getRGB(x, y))) {
+            visited[index] = true;
+            queue[queueEnd++] = index;
+        }
+        return queueEnd;
+    }
+
+    private boolean isSheetBackground(int pixel) {
+        int red = (pixel >>> 16) & 0xFF;
+        int green = (pixel >>> 8) & 0xFF;
+        int blue = pixel & 0xFF;
+        return Math.min(red, Math.min(green, blue)) >= 185
+                && Math.max(red, Math.max(green, blue))
+                        - Math.min(red, Math.min(green, blue)) <= 22;
     }
 
     public void setPlayerJerseyColor(Color jerseyColor) {
         if (jerseyColor == null) {
             throw new IllegalArgumentException("Jersey color cannot be null.");
         }
-        playerIdleSprite = AssetLoader.tintRedJersey(basePlayerIdleSprite, jerseyColor);
-        playerWalkSprites = new BufferedImage[basePlayerWalkSprites.length];
-        for (int i = 0; i < basePlayerWalkSprites.length; i++) {
-            playerWalkSprites[i] = AssetLoader.tintRedJersey(basePlayerWalkSprites[i], jerseyColor);
-        }
-        playerWalkUpSprites = createVerticalWalkSprites(jerseyColor, true);
-        playerWalkDownSprites = createVerticalWalkSprites(jerseyColor, false);
-    }
-
-    private BufferedImage[] createVerticalWalkSprites(Color jerseyColor, boolean facingAway) {
-        BufferedImage[] frames = new BufferedImage[4];
-        int[] legSwing = { -4, 0, 4, 0 };
-        int[] armSwing = { 4, 0, -4, 0 };
-        int[] bob = { 0, -1, 0, -1 };
-
-        for (int i = 0; i < frames.length; i++) {
-            BufferedImage image = new BufferedImage(48, 96, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = image.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            drawVerticalWalkFrame(g, jerseyColor, facingAway, legSwing[i], armSwing[i], bob[i]);
-            g.dispose();
-            frames[i] = image;
-        }
-        return frames;
-    }
-
-    private void drawVerticalWalkFrame(
-            Graphics2D g, Color jerseyColor, boolean facingAway, int legSwing, int armSwing, int bob) {
-        Color outline = new Color(30, 27, 45);
-        Color skin = new Color(254, 215, 170);
-        Color hair = new Color(30, 27, 75);
-        Color shorts = new Color(30, 41, 59);
-
-        // Paddle and swinging arms sit behind the torso.
-        int paddleX = facingAway ? 3 : 35;
-        g.setColor(outline);
-        g.fillRoundRect(paddleX + 3, 47 + bob, 4, 16, 2, 2);
-        g.setColor(new Color(56, 189, 248));
-        g.fillRoundRect(paddleX, 37 + bob, 10, 15, 5, 5);
-        g.setColor(new Color(250, 204, 21));
-        g.fillRoundRect(paddleX + 2, 39 + bob, 6, 10, 3, 3);
-
-        int leftArmX = 7 + armSwing;
-        int rightArmX = 31 - armSwing;
-        g.setColor(outline);
-        g.fillRoundRect(leftArmX, 35 + bob, 10, 22, 5, 5);
-        g.fillRoundRect(rightArmX, 35 + bob, 10, 22, 5, 5);
-        g.setColor(jerseyColor);
-        g.fillRoundRect(leftArmX + 2, 36 + bob, 7, 11, 4, 4);
-        g.fillRoundRect(rightArmX + 1, 36 + bob, 7, 11, 4, 4);
-        g.setColor(skin);
-        g.fillRoundRect(leftArmX + 2, 46 + bob, 7, 10, 4, 4);
-        g.fillRoundRect(rightArmX + 1, 46 + bob, 7, 10, 4, 4);
-
-        int leftLegX = 15 + legSwing;
-        int rightLegX = 25 - legSwing;
-        int leftLift = legSwing > 0 ? 2 : 0;
-        int rightLift = legSwing < 0 ? 2 : 0;
-        g.setColor(outline);
-        g.fillRoundRect(leftLegX - 1, 72 + bob - leftLift, 10, 16 + leftLift, 4, 4);
-        g.fillRoundRect(rightLegX - 1, 72 + bob - rightLift, 10, 16 + rightLift, 4, 4);
-        g.setColor(skin);
-        g.fillRoundRect(leftLegX + 1, 73 + bob - leftLift, 6, 12 + leftLift, 3, 3);
-        g.fillRoundRect(rightLegX + 1, 73 + bob - rightLift, 6, 12 + rightLift, 3, 3);
-
-        g.setColor(outline);
-        g.fillRoundRect(leftLegX - 4, 84 + bob - leftLift, 14, 9, 5, 5);
-        g.fillRoundRect(rightLegX - 2, 84 + bob - rightLift, 14, 9, 5, 5);
-        g.setColor(Color.WHITE);
-        g.fillRoundRect(leftLegX - 3, 85 + bob - leftLift, 12, 6, 4, 4);
-        g.fillRoundRect(rightLegX - 1, 85 + bob - rightLift, 12, 6, 4, 4);
-        g.setColor(jerseyColor);
-        g.fillRect(leftLegX, 86 + bob - leftLift, 5, 2);
-        g.fillRect(rightLegX + 2, 86 + bob - rightLift, 5, 2);
-
-        g.setColor(outline);
-        g.fillRoundRect(13, 63 + bob, 22, 15, 5, 5);
-        g.setColor(shorts);
-        g.fillRoundRect(15, 64 + bob, 18, 12, 4, 4);
-
-        g.setColor(outline);
-        g.fillRoundRect(10, 30 + bob, 28, 38, 9, 9);
-        g.setColor(jerseyColor);
-        g.fillRoundRect(12, 32 + bob, 24, 34, 8, 8);
-        g.setColor(new Color(255, 255, 255, 225));
-        g.fillRect(15, 44 + bob, 18, 3);
-        if (facingAway) {
-            g.setColor(Color.WHITE);
-            g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
-            g.drawString("7", 21, 59 + bob);
-        }
-
-        g.setColor(outline);
-        g.fillOval(9, 4 + bob, 30, 31);
-        if (facingAway) {
-            g.setColor(hair);
-            g.fillOval(11, 5 + bob, 26, 28);
-            g.setColor(jerseyColor);
-            g.fillRect(11, 17 + bob, 26, 5);
-        } else {
-            g.setColor(skin);
-            g.fillOval(12, 9 + bob, 24, 24);
-            g.setColor(hair);
-            g.fillArc(10, 4 + bob, 28, 24, 0, 180);
-            g.setColor(jerseyColor);
-            g.fillRect(11, 16 + bob, 26, 5);
-            g.setColor(outline);
-            g.fillRect(17, 23 + bob, 3, 3);
-            g.fillRect(28, 23 + bob, 3, 3);
+        playerAnimationSprites = new BufferedImage[basePlayerAnimationSprites.length][][];
+        for (int animation = 0; animation < basePlayerAnimationSprites.length; animation++) {
+            playerAnimationSprites[animation] = new BufferedImage[basePlayerAnimationSprites[animation].length][];
+            for (int direction = 0; direction < basePlayerAnimationSprites[animation].length; direction++) {
+                playerAnimationSprites[animation][direction] =
+                        new BufferedImage[basePlayerAnimationSprites[animation][direction].length];
+                for (int frame = 0;
+                        frame < basePlayerAnimationSprites[animation][direction].length; frame++) {
+                    playerAnimationSprites[animation][direction][frame] =
+                            AssetLoader.tintRedJersey(
+                                    basePlayerAnimationSprites[animation][direction][frame], jerseyColor);
+                }
+            }
         }
     }
 
@@ -647,21 +691,18 @@ public class PickleSmashCityMap extends JPanel
 
     // ------------------------------------------------------------------------
     // ------------------------------------------------------------------------
-    // 7. WALKABLE CHARACTER RENDERER (HOME SCREEN SPRITES)
+    // 7. WALKABLE CHARACTER RENDERER (DIRECTIONAL ANIMATION SHEET)
     // ------------------------------------------------------------------------
     private void drawWalkableCharacter(Graphics2D g, double x, double y) {
         int px = (int) Math.round(x);
         int py = (int) Math.round(y);
-        int frame = isMoving ? (int) (walkAnimTimer * 8) % playerWalkSprites.length : 0;
-        BufferedImage sprite;
-        if (playerDir == 1) {
-            sprite = isMoving ? playerWalkUpSprites[frame] : playerWalkUpSprites[0];
-        } else if (playerDir == 0) {
-            sprite = isMoving ? playerWalkDownSprites[frame] : playerWalkDownSprites[0];
-        } else {
-            sprite = isMoving ? playerWalkSprites[frame] : playerIdleSprite;
-        }
-        int spriteHeight = 88;
+        int animation = isMoving ? 1 : 0;
+        BufferedImage[] frames = playerAnimationSprites[animation][playerDir];
+        int frame = isMoving
+                ? (int) (walkAnimTimer * 8) % frames.length
+                : (int) (animTime * 2) % frames.length;
+        BufferedImage sprite = frames[frame];
+        int spriteHeight = 80;
         int spriteWidth = Math.max(1, (int) Math.round(
                 spriteHeight * (double) sprite.getWidth() / sprite.getHeight()));
 
@@ -670,11 +711,7 @@ public class PickleSmashCityMap extends JPanel
 
         int left = px - spriteWidth / 2;
         int top = py - spriteHeight;
-        if (playerDir == 2) {
-            g.drawImage(sprite, left + spriteWidth, top, -spriteWidth, spriteHeight, null);
-        } else {
-            g.drawImage(sprite, left, top, spriteWidth, spriteHeight, null);
-        }
+        g.drawImage(sprite, left, top, spriteWidth, spriteHeight, null);
     }
 
     // ------------------------------------------------------------------------
@@ -800,7 +837,6 @@ public class PickleSmashCityMap extends JPanel
         }
 
         isMoving = (mx != 0 || my != 0);
-        isJogging = keyShift;
 
         if (isMoving) {
             double len = Math.hypot(mx, my);
@@ -813,9 +849,8 @@ public class PickleSmashCityMap extends JPanel
                 playerDir = (my < 0) ? 1 : 0;
             }
 
-            double speed = isJogging ? 340.0 : 210.0;
-            moveWithCollision(mx * speed * dt, my * speed * dt);
-            walkAnimTimer += dt * (isJogging ? 1.5 : 1.0);
+            moveWithCollision(mx * 210.0 * dt, my * 210.0 * dt);
+            walkAnimTimer += dt;
         }
 
         // 2. Smooth Zoom Interpolation & Character Follow Camera
@@ -1226,9 +1261,6 @@ public class PickleSmashCityMap extends JPanel
             keyLeft = true;
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT)
             keyRight = true;
-        if (code == KeyEvent.VK_SHIFT)
-            keyShift = true;
-
         if (code == KeyEvent.VK_EQUALS || code == KeyEvent.VK_ADD) {
             fullMapOverview = false;
             targetZoom = Math.min(3.6, targetZoom + 0.25);
@@ -1248,7 +1280,14 @@ public class PickleSmashCityMap extends JPanel
             }
         } else if (code == KeyEvent.VK_F3) {
             debugEnabled = !debugEnabled;
-        } else if (code == KeyEvent.VK_E || code == KeyEvent.VK_SPACE) {
+        } else if (code == KeyEvent.VK_E) {
+            if (activeDialogue != null) {
+                activeDialogue = null;
+            } else if (nearbyLandmark != null) {
+                activeDialogue = nearbyLandmark;
+            }
+        } else if (code == KeyEvent.VK_SPACE && !keySpaceDown) {
+            keySpaceDown = true;
             if (activeDialogue != null) {
                 activeDialogue = null;
             } else if (nearbyLandmark != null) {
@@ -1293,8 +1332,8 @@ public class PickleSmashCityMap extends JPanel
             keyLeft = false;
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT)
             keyRight = false;
-        if (code == KeyEvent.VK_SHIFT)
-            keyShift = false;
+        if (code == KeyEvent.VK_SPACE)
+            keySpaceDown = false;
     }
 
     @Override
