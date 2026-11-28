@@ -151,6 +151,12 @@ public class PickleSmashCityMap extends JPanel
         addMouseWheelListener(this);
         addMouseMotionListener(this);
         addMouseListener(this);
+        addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                clearMovementInput();
+            }
+        });
 
         mapAssets = new MapAssetRegistry();
         loadPlayerSprites();
@@ -188,7 +194,7 @@ public class PickleSmashCityMap extends JPanel
                 + Math.abs(height * Math.cos(radians));
         playerX = x + width / 2.0;
         playerY = y + height / 2.0 + rotatedHeight / 2.0 + 32.0;
-        playerDir = 1;
+        playerDir = 0;
         walkAnimTimer = 0.0;
         isMoving = false;
     }
@@ -700,7 +706,7 @@ public class PickleSmashCityMap extends JPanel
         BufferedImage[] frames = playerAnimationSprites[animation][playerDir];
         int frame = isMoving
                 ? (int) (walkAnimTimer * 8) % frames.length
-                : (int) (animTime * 2) % frames.length;
+                : 0;
         BufferedImage sprite = frames[frame];
         int spriteHeight = 80;
         int spriteWidth = Math.max(1, (int) Math.round(
@@ -775,6 +781,7 @@ public class PickleSmashCityMap extends JPanel
 
     public void stop() {
         running = false;
+        clearMovementInput();
         if (gameThread != null)
             gameThread.interrupt();
     }
@@ -836,9 +843,9 @@ public class PickleSmashCityMap extends JPanel
                 mx += 1;
         }
 
-        isMoving = (mx != 0 || my != 0);
+        boolean hasMovementInput = (mx != 0 || my != 0);
 
-        if (isMoving) {
+        if (hasMovementInput) {
             double len = Math.hypot(mx, my);
             mx /= len;
             my /= len;
@@ -849,8 +856,19 @@ public class PickleSmashCityMap extends JPanel
                 playerDir = (my < 0) ? 1 : 0;
             }
 
+            double previousX = playerX;
+            double previousY = playerY;
             moveWithCollision(mx * 210.0 * dt, my * 210.0 * dt);
-            walkAnimTimer += dt;
+            isMoving = (Math.abs(playerX - previousX) > 0.001
+                    || Math.abs(playerY - previousY) > 0.001);
+            if (isMoving) {
+                walkAnimTimer += dt;
+            } else {
+                walkAnimTimer = 0.0;
+            }
+        } else {
+            isMoving = false;
+            walkAnimTimer = 0.0;
         }
 
         // 2. Smooth Zoom Interpolation & Character Follow Camera
@@ -1250,6 +1268,16 @@ public class PickleSmashCityMap extends JPanel
     // ------------------------------------------------------------------------
     // 12. KEYBOARD & MOUSE INPUT HANDLERS
     // ------------------------------------------------------------------------
+    private void clearMovementInput() {
+        keyUp = false;
+        keyDown = false;
+        keyLeft = false;
+        keyRight = false;
+        keySpaceDown = false;
+        isMoving = false;
+        walkAnimTimer = 0.0;
+    }
+
     @Override
     public void keyPressed(KeyEvent e) {
         int code = e.getKeyCode();
@@ -1270,6 +1298,7 @@ public class PickleSmashCityMap extends JPanel
             targetZoom = Math.max(getMinimumZoom(), targetZoom - 0.25);
             savedZoom = targetZoom;
         } else if (code == KeyEvent.VK_M) {
+            clearMovementInput();
             fullMapOverview = !fullMapOverview;
             if (fullMapOverview) {
                 savedZoom = targetZoom;
@@ -1281,12 +1310,14 @@ public class PickleSmashCityMap extends JPanel
         } else if (code == KeyEvent.VK_F3) {
             debugEnabled = !debugEnabled;
         } else if (code == KeyEvent.VK_E) {
+            clearMovementInput();
             if (activeDialogue != null) {
                 activeDialogue = null;
             } else if (nearbyLandmark != null) {
                 activeDialogue = nearbyLandmark;
             }
         } else if (code == KeyEvent.VK_SPACE && !keySpaceDown) {
+            clearMovementInput();
             keySpaceDown = true;
             if (activeDialogue != null) {
                 activeDialogue = null;
@@ -1294,6 +1325,7 @@ public class PickleSmashCityMap extends JPanel
                 activeDialogue = nearbyLandmark;
             }
         } else if (code == KeyEvent.VK_ESCAPE) {
+            clearMovementInput();
             if (activeDialogue != null) {
                 activeDialogue = null;
             } else {
@@ -1313,8 +1345,10 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void warpPlayer(double x, double y, String label) {
+        clearMovementInput();
         playerX = x;
         playerY = y;
+        playerDir = 0;
         fullMapOverview = false;
         targetZoom = 1.85;
         toastMessage = "WARPED TO: " + label;
@@ -1334,6 +1368,11 @@ public class PickleSmashCityMap extends JPanel
             keyRight = false;
         if (code == KeyEvent.VK_SPACE)
             keySpaceDown = false;
+
+        if (!keyUp && !keyDown && !keyLeft && !keyRight) {
+            isMoving = false;
+            walkAnimTimer = 0.0;
+        }
     }
 
     @Override
