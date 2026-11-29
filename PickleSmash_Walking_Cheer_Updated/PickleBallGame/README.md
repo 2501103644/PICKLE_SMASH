@@ -17,13 +17,14 @@ This is the current Home Screen development build. It keeps the menu visible whi
 ## Project layout
 
 - `src/PickleBallHomeScreen.java` — main Swing window, live demo loop, menu states, player movement, walk/swing animation states, ball physics, and moving clouds.
-- `src/PickleSmashCityMap.java` — walkable town map opened from PLAY; uses directional idle and walk animations and adds camera-follow movement, collisions, landmark prompts, and map debugging.
+- `src/PickleSmashCityMap.java` — walkable town map opened from PLAY; uses directional idle and walk animations and adds camera-follow movement, collisions, and landmark prompts.
 - `src/TileMap.java` — separate 64 x 36 ground, road, sidewalk, and water layers using 32-pixel tiles.
-- `src/MapAssetRegistry.java` — named map asset keys and their paths inside the supplied map pack, including flower and bush decorations for the editor.
-- `src/MapEditor.java` — visual map editor for placing, resizing, dragging, removing, and layering registry assets.
+- `src/MapAssetRegistry.java` — named map asset keys and their paths inside the supplied map pack, including the playable character, animated NPCs, and flower/bush decorations for the editor.
+- `src/MapEditor.java` — visual map editor for placing, resizing, dragging, removing, and layering registry assets and animated NPCs.
 - `src/MapLayoutStore.java` — saves and loads edited map props as `assets/map/map-layout.csv`.
 - `assets/map/` — supplied map pack. Keep its `Atlases/`, `Sprites/`, `Indexes/`, `References/`, and `Docs/` directories in this exact location; do not flatten or rename them.
 - `assets/map/character/player_walk_sheet.png` — checkerboard-background character sheet; the city map uses its directional idle and walk frames.
+- `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/court_background.png` — city pickleball court background.
@@ -58,6 +59,9 @@ java -cp bin Main --editor
 In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 
 - Move the pointer to the desired spot on the map, select an asset in the left panel, then click **Add Asset**; the new asset appears centered at the last map pointer position.
+- Click **Add Character** to choose one of the four animated NPCs and place it at the current map cursor. Select a character in the asset panel to preview its idle animation.
+- NPCs display their character name above their head on the map and in the editor.
+- The playable character appears at the spawn point. Select it and use **Resize (T)** or the width/height fields to change its size; saving applies the size to the city-map character. Moving the marker changes the next launch's spawn point.
 - Asset choices show thumbnails; selecting one displays a larger preview with its source dimensions before adding it.
 - The asset picker includes fences, flower patches, flower planters, and multiple bush/hedge designs.
 - Drag the divider beside the asset panel to adjust its width, or click **Hide Assets** to expand the map view. Click **Show Assets** to restore the panel.
@@ -79,8 +83,7 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
-- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home (or closes an open landmark panel first).
-- City map: press 1–4 to warp between districts, F3 to toggle tile/collision/district debug overlays, and F12 to export a 2048 x 1152 PNG.
+- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home (or closes an open dialogue first).
 
 ## Notes
 

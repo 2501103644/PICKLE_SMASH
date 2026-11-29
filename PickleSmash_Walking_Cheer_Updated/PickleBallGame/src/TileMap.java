@@ -74,28 +74,6 @@ public final class TileMap {
         return false;
     }
 
-    public void drawDebug(Graphics2D g) {
-        g.setColor(new Color(255, 40, 40, 90));
-        for (int row = 0; row < ROWS; row++) {
-            for (int column = 0; column < COLUMNS; column++) {
-                if (water[row][column]) {
-                    g.fillRect(column * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                    g.drawRect(column * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-                }
-            }
-        }
-        g.setColor(new Color(255, 255, 255, 70));
-        g.setStroke(new BasicStroke(1f));
-        for (int column = 0; column <= COLUMNS; column++) {
-            int x = column * TILE_SIZE;
-            g.drawLine(x, 0, x, WORLD_HEIGHT);
-        }
-        for (int row = 0; row <= ROWS; row++) {
-            int y = row * TILE_SIZE;
-            g.drawLine(0, y, WORLD_WIDTH, y);
-        }
-    }
-
     private void buildGroundLayer() {
         setGroundRect(22, 11, 16, 8, PAVED);
         setGroundRect(21, 21, 18, 12, DIRT);

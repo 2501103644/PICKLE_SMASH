@@ -11,6 +11,10 @@ import java.util.List;
 
 public final class MapLayoutStore {
     public static final String FILE_NAME = "map-layout.csv";
+    public static final String PLAYER_CHARACTER_ASSET_KEY = "player_character";
+    public static final int NPC_INTERACTION_RADIUS = 80;
+    public static final double NPC_INTERACTION_AURA_WIDTH_SCALE = 2.0;
+    public static final double NPC_INTERACTION_AURA_HEIGHT_SCALE = 0.8;
 
     private MapLayoutStore() {
     }
@@ -194,6 +198,36 @@ public final class MapLayoutStore {
         add(entries, "tree_large", 1132, 810, 76, 110, 920, true);
         add(entries, "palm_tree", 1779, 882, 72, 98, 980, true);
         return entries;
+    }
+
+    public static Entry createPlayerCharacterEntry(List<Entry> entries, int spriteWidth, int spriteHeight) {
+        int buildingX = 180;
+        int buildingY = 58;
+        int buildingWidth = 369;
+        int buildingHeight = 171;
+        int buildingRotation = 0;
+        for (Entry entry : entries) {
+            if ("training_building".equals(entry.assetKey)) {
+                buildingX = entry.x;
+                buildingY = entry.y;
+                buildingWidth = entry.width;
+                buildingHeight = entry.height;
+                buildingRotation = entry.rotationDegrees;
+                break;
+            }
+        }
+
+        int characterHeight = 80;
+        int characterWidth = Math.max(1, (int) Math.round(
+                characterHeight * spriteWidth / (double) Math.max(1, spriteHeight)));
+        double rotatedBuildingHeight = Math.abs(buildingWidth * Math.sin(Math.toRadians(buildingRotation)))
+                + Math.abs(buildingHeight * Math.cos(Math.toRadians(buildingRotation)));
+        double spawnX = buildingX + buildingWidth / 2.0;
+        double spawnY = buildingY + buildingHeight / 2.0 + rotatedBuildingHeight / 2.0 + 32.0;
+        int x = (int) Math.round(spawnX - characterWidth / 2.0);
+        int y = (int) Math.round(spawnY - characterHeight);
+        return new Entry(PLAYER_CHARACTER_ASSET_KEY, x, y, characterWidth,
+                characterHeight, 5000, false);
     }
 
     private static void add(List<Entry> entries, String key, int x, int y, int w, int h, int sortY, boolean blocking) {
