@@ -50,6 +50,7 @@ public class PickleSmashCityMap extends JPanel
     private double animTime = 0.0;
     private Runnable exitAction;
     private final Rectangle backButtonBounds = new Rectangle(16, 16, 118, 46);
+    private final Rectangle dialoguePlayButtonBounds = new Rectangle();
     private boolean backButtonHovered = false;
 
     // ------------------------------------------------------------------------
@@ -76,6 +77,9 @@ public class PickleSmashCityMap extends JPanel
     private int playerDir = 0; // 0=Down, 1=Up, 2=Left, 3=Right
     private double walkAnimTimer = 0.0;
     private boolean isMoving = false;
+    private String playerProfileName = "PADDLE PRO";
+    private final int playerLevel = 1;
+    private final int consumableCoins = 0;
 
     // Input flags
     private boolean keyUp, keyDown, keyLeft, keyRight, keySpaceDown;
@@ -91,12 +95,18 @@ public class PickleSmashCityMap extends JPanel
 
     private Landmark nearbyLandmark = null;
     private Landmark activeDialogue = null;
+    private int dialoguePageIndex = 0;
+    private int dialogueTypedCharacters = 0;
+    private double dialogueTypeTimer = 0.0;
+    private double dialoguePageAdvanceTimer = 0.0;
 
     // Helper data structures
     private static class Landmark {
         final String title;
         final String zoneTag;
         final String description;
+        final String portraitAssetKey;
+        final String[] dialoguePages;
         final double interactX;
         final double interactY;
         final double radius;
@@ -105,14 +115,28 @@ public class PickleSmashCityMap extends JPanel
         final double indicatorHeight;
 
         Landmark(String title, String zoneTag, String description, double x, double y, double r) {
-            this(title, zoneTag, description, x, y, r, false, 0, 0);
+            this(title, zoneTag, description, null, x, y, r, false, 0, 0);
         }
 
         Landmark(String title, String zoneTag, String description, double x, double y, double r,
                 boolean npc, double indicatorWidth, double indicatorHeight) {
+            this(title, zoneTag, description, null, null, x, y, r, npc, indicatorWidth, indicatorHeight);
+        }
+
+        Landmark(String title, String zoneTag, String description, String portraitAssetKey,
+                double x, double y, double r, boolean npc, double indicatorWidth, double indicatorHeight) {
+            this(title, zoneTag, description, portraitAssetKey, null, x, y, r,
+                    npc, indicatorWidth, indicatorHeight);
+        }
+
+        Landmark(String title, String zoneTag, String description, String portraitAssetKey,
+                String[] dialoguePages, double x, double y, double r,
+                boolean npc, double indicatorWidth, double indicatorHeight) {
             this.title = title;
             this.zoneTag = zoneTag;
             this.description = description;
+            this.portraitAssetKey = portraitAssetKey;
+            this.dialoguePages = dialoguePages;
             this.interactX = x;
             this.interactY = y;
             this.radius = r;
@@ -229,14 +253,14 @@ public class PickleSmashCityMap extends JPanel
         }
 
         int[][] animationRows = {
-            { 68, 200 },
-            { 240, 380 }
+                { 68, 200 },
+                { 240, 380 }
         };
         int[][] directionColumns = {
-            { 80, 344 },
-            { 355, 620 },
-            { 625, 890 },
-            { 900, 1152 }
+                { 80, 344 },
+                { 355, 620 },
+                { 625, 890 },
+                { 900, 1152 }
         };
         int[] sheetDirectionByPlayerDirection = { 0, 1, 2, 3 };
         basePlayerAnimationSprites = new BufferedImage[animationRows.length][4][];
@@ -403,16 +427,20 @@ public class PickleSmashCityMap extends JPanel
         for (int animation = 0; animation < basePlayerAnimationSprites.length; animation++) {
             playerAnimationSprites[animation] = new BufferedImage[basePlayerAnimationSprites[animation].length][];
             for (int direction = 0; direction < basePlayerAnimationSprites[animation].length; direction++) {
-                playerAnimationSprites[animation][direction] =
-                        new BufferedImage[basePlayerAnimationSprites[animation][direction].length];
-                for (int frame = 0;
-                        frame < basePlayerAnimationSprites[animation][direction].length; frame++) {
-                    playerAnimationSprites[animation][direction][frame] =
-                            AssetLoader.tintRedJersey(
-                                    basePlayerAnimationSprites[animation][direction][frame], jerseyColor);
+                playerAnimationSprites[animation][direction] = new BufferedImage[basePlayerAnimationSprites[animation][direction].length];
+                for (int frame = 0; frame < basePlayerAnimationSprites[animation][direction].length; frame++) {
+                    playerAnimationSprites[animation][direction][frame] = AssetLoader.tintRedJersey(
+                            basePlayerAnimationSprites[animation][direction][frame], jerseyColor);
                 }
             }
         }
+    }
+
+    public void setPlayerProfileName(String profileName) {
+        if (profileName == null || profileName.isEmpty()) {
+            throw new IllegalArgumentException("Player profile name cannot be empty.");
+        }
+        playerProfileName = profileName;
     }
 
     /**
@@ -533,7 +561,7 @@ public class PickleSmashCityMap extends JPanel
         npcLandmarks.clear();
         nearbyLandmark = null;
         if (activeDialogue != null && activeDialogue.npc) {
-            activeDialogue = null;
+            closeDialogue();
         }
         playerSpriteWidth = 0;
         playerSpriteHeight = 80;
@@ -545,10 +573,13 @@ public class PickleSmashCityMap extends JPanel
             }
             if (mapAssets.isNpcCharacter(entry.assetKey)) {
                 String npcName = mapAssets.getNpcDisplayName(entry.assetKey);
+                String[] dialoguePages = getNpcDialoguePages(entry.assetKey);
                 npcLandmarks.add(new Landmark(
                         npcName,
                         "TOWN RESIDENT",
-                        "Hello! Nice day for a game.",
+                        dialoguePages[0],
+                        entry.assetKey,
+                        dialoguePages,
                         entry.x + entry.width / 2.0,
                         entry.y + entry.height,
                         MapLayoutStore.NPC_INTERACTION_RADIUS,
@@ -853,8 +884,99 @@ public class PickleSmashCityMap extends JPanel
         }
     }
 
+    private String[] getNpcDialoguePages(String assetKey) {
+        switch (assetKey) {
+            case "npc_blue_headband":
+                return new String[] {
+                        "Welcome, player! I am Coach Rey. This court is a great place to learn.",
+                        "Keep your eyes on the ball and stay light on your feet.",
+                        "First, work on a controlled serve. Do not swing too hard.",
+                        "When the return comes back, move into position and prepare early.",
+                        "Good luck in the next match. Come back if you need more advice!"
+                };
+            case "npc_pink_athlete":
+                return new String[] {
+                        "Hi! I am Coach Crizy. Pickleball is easy to start and exciting to master.",
+                        "Try to use short steps instead of crossing your feet while moving.",
+                        "At the kitchen line, keep your paddle in front and wait calmly.",
+                        "Passing shots should stay low. Dinks should stay soft and high over the net.",
+                        "Practice one skill at a time, and your confidence will grow!"
+                };
+            case "npc_glasses_backpack":
+                return new String[] {
+                        "Hello, I am Coach Jay. Today we will review court strategy.",
+                        "Communication is important during doubles. Call shots before they collide.",
+                        "When your partner moves forward, move forward together.",
+                        "A well-placed shot is often better than a very powerful shot.",
+                        "Remember to enjoy the game and respect every opponent."
+                };
+            default:
+                return new String[] {
+                        "Hey! I am Coach Z. There is always something new to learn.",
+                        "Use a relaxed grip and let the paddle move naturally.",
+                        "Aim for open space instead of always hitting toward your opponent.",
+                        "After each practice, take a moment to check what went well.",
+                        "Keep training, stay positive, and have fun on the court!"
+                };
+        }
+    }
+
+    private void openDialogue(Landmark landmark) {
+        activeDialogue = landmark;
+        dialoguePageIndex = 0;
+        dialogueTypedCharacters = 0;
+        dialogueTypeTimer = 0.0;
+        dialoguePageAdvanceTimer = 0.0;
+    }
+
+    private void closeDialogue() {
+        activeDialogue = null;
+        dialoguePageIndex = 0;
+        dialogueTypedCharacters = 0;
+        dialogueTypeTimer = 0.0;
+        dialoguePageAdvanceTimer = 0.0;
+    }
+
+    private void advanceDialogue() {
+        if (activeDialogue == null) {
+            return;
+        }
+        closeDialogue();
+    }
+
+    private String getActiveDialogueText() {
+        if (activeDialogue == null) {
+            return "";
+        }
+        if (activeDialogue.npc && activeDialogue.dialoguePages != null) {
+            return activeDialogue.dialoguePages[dialoguePageIndex];
+        }
+        return activeDialogue.description;
+    }
+
     private void update(double dt) {
         animTime += dt;
+        if (activeDialogue != null && activeDialogue.npc) {
+            String text = getActiveDialogueText();
+            if (dialogueTypedCharacters < text.length()) {
+                dialogueTypeTimer += dt;
+                int charactersToAdd = (int) (dialogueTypeTimer * 38.0);
+                if (charactersToAdd > 0) {
+                    dialogueTypeTimer -= charactersToAdd / 38.0;
+                    dialogueTypedCharacters = Math.min(
+                            text.length(), dialogueTypedCharacters + charactersToAdd);
+                }
+            } else if (activeDialogue.dialoguePages != null
+                    && activeDialogue.dialoguePages.length > 0) {
+                dialoguePageAdvanceTimer += dt;
+                if (dialoguePageAdvanceTimer >= 1.8) {
+                    dialoguePageIndex = (dialoguePageIndex + 1) % activeDialogue.dialoguePages.length;
+                    dialogueTypedCharacters = 0;
+                    dialogueTypeTimer = 0.0;
+                    dialoguePageAdvanceTimer = 0.0;
+                }
+            }
+        }
 
         // 1. Character Movement (paused while reading landmark dialogue)
         double mx = 0, my = 0;
@@ -1143,28 +1265,54 @@ public class PickleSmashCityMap extends JPanel
             drawPixelCentered(g, "WORLD RADAR / M FULL MAP",
                     rx + radarW / 2, ry + radarH + 9, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
 
-            // District & Zoom Status Card, positioned immediately left of the radar
+            // Player profile card, positioned immediately left of the radar
             int statusW = 330;
             int statusH = 86;
             int statusX = Math.max(16, rx - statusW - 10);
             int statusY = ry;
             drawPixelPanel(g, statusX, statusY, statusW, statusH);
+            int profilePortraitX = statusX + 12;
+            int profilePortraitY = statusY + 17;
+            int profilePortraitW = 52;
+            int profilePortraitH = 52;
+            g.setColor(new Color(7, 13, 28, 220));
+            g.fillRect(profilePortraitX - 3, profilePortraitY - 3,
+                    profilePortraitW + 6, profilePortraitH + 6);
+            g.setColor(PickleBallHomeScreen.Palette.RIVAL_CYAN);
+            g.drawRect(profilePortraitX - 3, profilePortraitY - 3,
+                    profilePortraitW + 6, profilePortraitH + 6);
+            BufferedImage profilePortrait = playerAnimationSprites[0][0][0];
+            int faceHeight = Math.max(1, profilePortrait.getHeight() * 44 / 100);
+            int facePadding = 4;
+            double faceScale = Math.min(
+                    (profilePortraitW - facePadding * 2) / (double) profilePortrait.getWidth(),
+                    (profilePortraitH - facePadding * 2) / (double) faceHeight);
+            int faceDrawWidth = (int) Math.round(profilePortrait.getWidth() * faceScale);
+            int faceDrawHeight = (int) Math.round(faceHeight * faceScale);
+            int faceDrawX = profilePortraitX + (profilePortraitW - faceDrawWidth) / 2;
+            int faceDrawY = profilePortraitY + (profilePortraitH - faceDrawHeight) / 2;
+            g.drawImage(profilePortrait, faceDrawX, faceDrawY,
+                    faceDrawX + faceDrawWidth, faceDrawY + faceDrawHeight,
+                    0, 0, profilePortrait.getWidth(), faceHeight, null);
+
+            int profileTextX = statusX + 74;
             PickleBallHomeScreen.PixelFont.draw(
-                    g, "PICKLE SMASH / TOWN MAP", statusX + 14, statusY + 10, 2, 1,
+                    g, "PLAYER PROFILE", profileTextX, statusY + 10, 2, 1,
                     PickleBallHomeScreen.Palette.BALL_YELLOW);
             PickleBallHomeScreen.PixelFont.draw(
-                    g, getCurrentDistrictName().replace("&", "/"), statusX + 14, statusY + 33, 2, 1,
+                    g, playerProfileName, profileTextX, statusY + 34, 1, 1,
                     PickleBallHomeScreen.Palette.TEXT_WHITE);
             PickleBallHomeScreen.PixelFont.draw(
-                    g, String.format("X: %d Y: %d ZOOM: %.2fX",
-                            (int) playerX, (int) playerY, camZoom),
-                    statusX + 14, statusY + 62, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
+                    g, "LEVEL " + playerLevel, profileTextX, statusY + 61, 1, 1,
+                    PickleBallHomeScreen.Palette.RIVAL_CYAN);
+            PickleBallHomeScreen.PixelFont.draw(
+                    g, "COINS " + consumableCoins, profileTextX + 112, statusY + 61, 1, 1,
+                    PickleBallHomeScreen.Palette.BALL_YELLOW);
         }
 
         if (!fullMapOverview) {
             // Bottom Controls Bar
-            String controlsText =
-                    "WASD / ARROWS WALK   E / SPACE INTERACT   M MAP   SCROLL / PLUS / MINUS ZOOM";
+            String controlsText = "WASD / ARROWS WALK   E / SPACE INTERACT   M MAP   SCROLL / PLUS / MINUS ZOOM";
             int controlScale = vw >= 1100 ? 2 : 1;
             int barW = Math.min(vw - 32,
                     PickleBallHomeScreen.PixelFont.getWidth(controlsText, controlScale, 1) + 32);
@@ -1191,14 +1339,59 @@ public class PickleSmashCityMap extends JPanel
             int dy = vh - dh - 52;
 
             drawPixelPanel(g, dx, dy, dw, dh);
+            int textX = dx + 18;
+            int textWidth = dw - 36;
+
+            if (activeDialogue.npc && activeDialogue.portraitAssetKey != null) {
+                BufferedImage portrait = mapAssets.get(activeDialogue.portraitAssetKey);
+                int portraitSize = Math.min(112, dh - 24);
+                int portraitX = dx + 12;
+                int portraitY = dy + (dh - portraitSize) / 2;
+
+                g.setColor(new Color(7, 13, 28, 220));
+                g.fillRect(portraitX - 4, portraitY - 4, portraitSize + 8, portraitSize + 8);
+                g.setColor(PickleBallHomeScreen.Palette.RIVAL_CYAN);
+                g.drawRect(portraitX - 4, portraitY - 4, portraitSize + 8, portraitSize + 8);
+                g.drawImage(portrait, portraitX, portraitY,
+                        portraitX + portraitSize, portraitY + portraitSize,
+                        0, 0, portrait.getWidth(), portrait.getHeight(), null);
+
+                textX = dx + portraitSize + 34;
+                textWidth = dw - (portraitSize + 52);
+            }
+
             PickleBallHomeScreen.PixelFont.draw(
-                    g, activeDialogue.title, dx + 18, dy + 13, 2, 1,
+                    g, activeDialogue.title, textX, dy + 13, 2, 1,
                     PickleBallHomeScreen.Palette.BALL_YELLOW);
+            String dialogueStatus = activeDialogue.zoneTag;
+            if (activeDialogue.npc && activeDialogue.dialoguePages != null) {
+                dialogueStatus += " / PAGE " + (dialoguePageIndex + 1) + "/"
+                        + activeDialogue.dialoguePages.length + " AUTO";
+            }
+            if (!activeDialogue.npc) {
+                dialogueStatus += " / E SPACE ESC CLOSE";
+            }
             PickleBallHomeScreen.PixelFont.draw(
-                    g, activeDialogue.zoneTag + " / E SPACE ESC CLOSE", dx + 18, dy + 39, 1, 1,
+                    g, dialogueStatus, textX, dy + 39, 1, 1,
                     PickleBallHomeScreen.Palette.RIVAL_CYAN);
-            drawWrappedPixelText(g, activeDialogue.description, dx + 18, dy + 62, dw - 36, 19, 2, 1,
+            String visibleText = getActiveDialogueText();
+            if (activeDialogue.npc) {
+                visibleText = visibleText.substring(0, Math.min(
+                        dialogueTypedCharacters, visibleText.length()));
+            }
+            drawWrappedPixelText(g, visibleText, textX, dy + 62, textWidth, 19, 2, 1,
                     PickleBallHomeScreen.Palette.TEXT_WHITE);
+
+            if (activeDialogue.npc) {
+                dialoguePlayButtonBounds.setBounds(dx + dw - 90, dy + dh - 27, 76, 20);
+                drawPixelButton(g, dialoguePlayButtonBounds.x, dialoguePlayButtonBounds.y,
+                        dialoguePlayButtonBounds.width, dialoguePlayButtonBounds.height,
+                        "PLAY", true, 1);
+            } else {
+                dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
+            }
+        } else {
+            dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
         }
 
     }
@@ -1326,22 +1519,30 @@ public class PickleSmashCityMap extends JPanel
         } else if (code == KeyEvent.VK_E) {
             clearMovementInput();
             if (activeDialogue != null) {
-                activeDialogue = null;
+                if (!activeDialogue.npc) {
+                    advanceDialogue();
+                }
             } else if (nearbyLandmark != null) {
-                activeDialogue = nearbyLandmark;
+                openDialogue(nearbyLandmark);
             }
         } else if (code == KeyEvent.VK_SPACE && !keySpaceDown) {
             clearMovementInput();
             keySpaceDown = true;
             if (activeDialogue != null) {
-                activeDialogue = null;
+                if (activeDialogue.npc) {
+                    closeDialogue();
+                } else {
+                    advanceDialogue();
+                }
             } else if (nearbyLandmark != null) {
-                activeDialogue = nearbyLandmark;
+                openDialogue(nearbyLandmark);
             }
         } else if (code == KeyEvent.VK_ESCAPE) {
             clearMovementInput();
             if (activeDialogue != null) {
-                activeDialogue = null;
+                if (!activeDialogue.npc) {
+                    closeDialogue();
+                }
             } else {
                 returnToHome();
             }
@@ -1383,6 +1584,11 @@ public class PickleSmashCityMap extends JPanel
     @Override
     public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
+        if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
+                && dialoguePlayButtonBounds.contains(e.getPoint())) {
+            closeDialogue();
+            return;
+        }
         if (SwingUtilities.isLeftMouseButton(e)
                 && backButtonBounds.contains(e.getPoint())) {
             returnToHome();
@@ -1414,7 +1620,8 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseMoved(MouseEvent e) {
-        boolean hovered = backButtonBounds.contains(e.getPoint());
+        boolean hovered = backButtonBounds.contains(e.getPoint())
+                || dialoguePlayButtonBounds.contains(e.getPoint());
         if (hovered != backButtonHovered) {
             backButtonHovered = hovered;
             setCursor(hovered ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)

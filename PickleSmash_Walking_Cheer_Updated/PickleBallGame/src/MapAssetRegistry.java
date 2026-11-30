@@ -8,7 +8,6 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -149,10 +148,18 @@ public final class MapAssetRegistry {
     }
 
     public String getNpcDisplayName(String key) {
-        if (!isNpcCharacter(key)) {
-            return "";
+        switch (key) {
+            case "npc_blue_headband":
+                return "Coach Rey";
+            case "npc_pink_athlete":
+                return "Coach Crizy";
+            case "npc_glasses_backpack":
+                return "Coach Jay";
+            case "npc_purple_cap":
+                return "Coach Z";
+            default:
+                return "";
         }
-        return key.substring("npc_".length()).replace('_', ' ').toUpperCase(Locale.ROOT);
     }
 
     public List<String> getCharacterAssetKeys() {
