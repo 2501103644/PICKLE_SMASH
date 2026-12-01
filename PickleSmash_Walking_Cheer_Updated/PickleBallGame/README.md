@@ -4,7 +4,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 
 ## Features in this build
 
-- Home Screen menu: PLAY, AVATAR, CREDITS, and EXIT.
+- Home Screen menu: PLAY, AVATAR, SETTINGS, CREDITS, and EXIT.
+- Settings screen: adjust music, sound FX, and background music levels (UI only; playback is not wired yet); choose Male or Female.
 - Automatic court demonstration as soon as the program opens.
 - Players stay within their own half of the blue court and move toward the ball.
 - Four-frame walking animations play only while a player is moving.
@@ -29,6 +30,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/court_background.png` — city pickleball court background.
+- `assets/barangaycourt.png`, `assets/citycourt.png`, and `assets/provincialcourt.png` — court backgrounds selected by Coach Crizy, Coach Jay, and Coach Z when starting a game from their NPC dialogue.
 - `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
 - `assets/ball.png` — animated ball flight and impact frames on the Training Court.
@@ -86,8 +88,9 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 ## Controls
 
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
+- Settings: UP/DOWN to select, LEFT/RIGHT to adjust, click and drag volume sliders, or choose Male/Female. ESC or BACK returns Home.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
-- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. Near Coach Rey, open his dialogue and click PLAY to enter the training court; pressing E alone does not enter. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home.
+- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. NPC dialogue pages advance with NEXT (or E/SPACE); SKIP or ESC closes the conversation. Click PLAY in a coach's dialogue to open the level overlay with that level's three opponents; use PLAY MATCH to enter that level's court, or close with ESC or X. Coach Rey opens training directly. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home.
 - Training court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit and right-click to smash. Click BACK TO TOWN or press ESC to return to the map.
 
 ## Notes
