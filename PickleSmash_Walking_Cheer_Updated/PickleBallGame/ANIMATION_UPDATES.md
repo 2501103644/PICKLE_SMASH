@@ -16,14 +16,21 @@ This update keeps the project in its Home Screen / live-preview stage. The rally
 
 The animated crowd overlay has been removed. Spectators painted into the court background remain static.
 
+## Opponent idle animation
+
+- The blue opponent uses the original idle pose from `spritesheet.png` on the home screen. The eight standing poses in the top row of `assets/Training opponent1.png` are used only in Training Court.
+- The poses include subtle stance and facing changes, the headband adjustment, and the relaxed pose; longer holds keep the cycle calm.
+- The checkerboard is removed from the sheet at load time, and only the idle row is used. Existing ready, movement, hit, AI, and collision behavior is unchanged.
+
 ## New assets
 
 `assets/` now contains:
 
 - `walk_red_0.png` through `walk_red_3.png`
 - `walk_blue_0.png` through `walk_blue_3.png`
+- `Training opponent1.png` — source sheet for the blue opponent's idle poses
 
-The images are already cropped and saved as transparent PNGs. Keep the file names unchanged because `PickleBallHomeScreen.java` loads them by name.
+The walk frames are already cropped and saved as transparent PNGs. The opponent idle sheet is cleaned and sliced into transparent poses when the game loads. Keep the file names unchanged because `PickleBallHomeScreen.java` loads them by name.
 
 ## Tuning the animation
 

@@ -338,18 +338,22 @@ public class PickleBallHomeScreen extends JFrame {
      */
     static class SpriteAnimator {
         private final BufferedImage idleSprite;
+        private final BufferedImage[] idleSprites;
         private final BufferedImage readySprite;
         private final BufferedImage swingSprite;
         private final BufferedImage[] walkSprites;
         private double swingTimer = 0;
         private double walkFrameTimer = 0;
+        private double idleFrameTimer = 0;
         private int walkFrameIndex = 0;
+        private int idleFrameIndex = 0;
         private boolean ready = false;
         private boolean walking = false;
 
         public SpriteAnimator(
-                BufferedImage idleSprite, BufferedImage readySprite,
+                BufferedImage[] idleSprites, BufferedImage idleSprite, BufferedImage readySprite,
                 BufferedImage swingSprite, BufferedImage[] walkSprites) {
+            this.idleSprites = idleSprites != null ? idleSprites.clone() : new BufferedImage[0];
             this.idleSprite = idleSprite;
             this.readySprite = readySprite;
             this.swingSprite = swingSprite;
@@ -384,6 +388,19 @@ public class PickleBallHomeScreen extends JFrame {
                     walkFrameIndex = (walkFrameIndex + 1) % walkSprites.length;
                 }
             }
+            if (idleSprites.length > 1) {
+                idleFrameTimer += dt;
+                while (idleFrameTimer >= getIdleFrameDuration(idleFrameIndex)) {
+                    idleFrameTimer -= getIdleFrameDuration(idleFrameIndex);
+                    idleFrameIndex = (idleFrameIndex + 1) % idleSprites.length;
+                }
+            }
+        }
+
+        private double getIdleFrameDuration(int frameIndex) {
+            if (frameIndex == 6) return 0.8;
+            if (frameIndex == 7) return 1.15;
+            return 0.62;
         }
 
         public BufferedImage getCurrentSprite() {
@@ -397,6 +414,8 @@ public class PickleBallHomeScreen extends JFrame {
                 if (frame != null)
                     return frame;
             }
+            if (idleSprites.length > 0 && idleSprites[idleFrameIndex] != null)
+                return idleSprites[idleFrameIndex];
             return idleSprite;
         }
 
@@ -406,6 +425,8 @@ public class PickleBallHomeScreen extends JFrame {
             walking = false;
             walkFrameTimer = 0;
             walkFrameIndex = 0;
+            idleFrameTimer = 0;
+            idleFrameIndex = 0;
         }
     }
 
@@ -657,6 +678,7 @@ public class PickleBallHomeScreen extends JFrame {
         private final double homeX;
         private Color jerseyColor;
         private final BufferedImage baseIdleFrame;
+        private final BufferedImage[] baseIdleFrames;
         private final BufferedImage baseReadyFrame;
         private final BufferedImage baseSwingFrame;
         private final BufferedImage[] baseWalkFrames;
@@ -667,7 +689,8 @@ public class PickleBallHomeScreen extends JFrame {
 
         public CourtPlayer(
                 double x, double y, boolean facingRight, boolean flipSpriteHorizontally,
-                Color jerseyColor, BufferedImage idleFrame, BufferedImage readyFrame,
+                Color jerseyColor, BufferedImage idleFrame, BufferedImage[] idleFrames,
+                BufferedImage readyFrame,
                 BufferedImage swingFrame, BufferedImage[] walkFrames, RallyPickleball ball) {
             super(x, y, 0, 0);
             this.homeX = x;
@@ -675,6 +698,7 @@ public class PickleBallHomeScreen extends JFrame {
             this.flipSpriteHorizontally = flipSpriteHorizontally;
             this.jerseyColor = jerseyColor;
             this.baseIdleFrame = idleFrame;
+            this.baseIdleFrames = idleFrames != null ? idleFrames.clone() : new BufferedImage[0];
             this.baseReadyFrame = readyFrame;
             this.baseSwingFrame = swingFrame;
             this.baseWalkFrames = walkFrames != null ? walkFrames.clone() : new BufferedImage[0];
@@ -709,7 +733,7 @@ public class PickleBallHomeScreen extends JFrame {
                             ? AssetLoader.tintRedJersey(baseWalkFrames[i], jerseyColor)
                             : null;
                 }
-                animator = new SpriteAnimator(idle, ready, swing, walk);
+                animator = new SpriteAnimator(baseIdleFrames, idle, ready, swing, walk);
             } else {
                 animator = null;
             }
@@ -927,13 +951,13 @@ public class PickleBallHomeScreen extends JFrame {
             leftPlayer = new CourtPlayer(
                     40, 108, true, false,
                     avatarMenu.getCurrent().jerseyColor,
-                    redIdle, redReady, redSwing, redWalkFrames, rallyBall);
+                    redIdle, null, redReady, redSwing, redWalkFrames, rallyBall);
 
             // Flip the second row so the blue player faces left toward the net.
             rightPlayer = new CourtPlayer(
                     258, 108, false, true,
                     Palette.RIVAL_CYAN,
-                    blueIdle, blueReady, blueSwing, blueWalkFrames, rallyBall);
+                    blueIdle, null, blueReady, blueSwing, blueWalkFrames, rallyBall);
 
             leftPlayer.setOpponent(rightPlayer);
             rightPlayer.setOpponent(leftPlayer);

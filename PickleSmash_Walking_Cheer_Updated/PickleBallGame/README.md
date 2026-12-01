@@ -29,6 +29,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
+- `assets/Training opponent1.png` — blue opponent idle poses for the live rally and Training Court.
 - `assets/ui_elements.png` — original title/UI artwork sheet; the title is rendered as “PICKLE SMASH” in code.
 - `ANIMATION_UPDATES.md` — how the new animation system works and how to tune it.
 
@@ -78,6 +79,7 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
 - City map: WASD or arrow keys to walk; hold SHIFT to jog. Use the mouse wheel or +/- to zoom, M for full-map view, and E or SPACE near a landmark to inspect it. ESC returns to Home (or closes an open landmark panel first).
+- Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit the ball and right-click to smash; press ESC or click BACK TO TOWN to leave.
 - City map: press 1–4 to warp between districts, F3 to toggle tile/collision/district debug overlays, and F12 to export a 2048 x 1152 PNG.
 
 ## Notes
