@@ -69,7 +69,8 @@ final class TrainingCourt {
     private static final int TUTORIAL_PANEL_MAX_WIDTH = 780;
     private static final int TUTORIAL_PANEL_MAX_HEIGHT = 420;
 
-    private final BufferedImage background;
+    private BufferedImage background;
+    private String backgroundAssetName;
     private final BufferedImage[] opponentIdleFrames;
     private final BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
@@ -111,7 +112,6 @@ final class TrainingCourt {
     private static final int SMASH_IMPACT_FRAME = 7;
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction) {
-        this.background = requireImage("Training court background image");
         this.opponentIdleFrames = OpponentIdleSprites.load();
         this.playerSprites = requirePlayerSprites(playerSprites);
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
@@ -123,7 +123,14 @@ final class TrainingCourt {
         this.exitAction = exitAction;
     }
 
-    void initialize(int width, int height) {
+    void initialize(String backgroundAssetName, int width, int height) {
+        if (backgroundAssetName == null || backgroundAssetName.isBlank()) {
+            throw new IllegalArgumentException("A training court background is required.");
+        }
+        if (!backgroundAssetName.equals(this.backgroundAssetName)) {
+            background = requireImage(backgroundAssetName);
+            this.backgroundAssetName = backgroundAssetName;
+        }
         int courtWidth = Math.max(1, width);
         int courtHeight = Math.max(1, height);
         playerX = courtWidth * 0.27;

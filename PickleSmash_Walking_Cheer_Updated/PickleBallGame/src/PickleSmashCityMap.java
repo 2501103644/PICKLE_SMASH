@@ -56,6 +56,8 @@ public class PickleSmashCityMap extends JPanel
     private Runnable exitAction;
     private final Rectangle backButtonBounds = new Rectangle(16, 16, 118, 46);
     private final Rectangle dialoguePlayButtonBounds = new Rectangle();
+    private final Rectangle dialogueNextButtonBounds = new Rectangle();
+    private final Rectangle dialogueSkipButtonBounds = new Rectangle();
     private boolean backButtonHovered = false;
 
     // ------------------------------------------------------------------------
@@ -105,7 +107,6 @@ public class PickleSmashCityMap extends JPanel
     private int dialoguePageIndex = 0;
     private int dialogueTypedCharacters = 0;
     private double dialogueTypeTimer = 0.0;
-    private double dialoguePageAdvanceTimer = 0.0;
 
     // Helper data structures
     private static class Landmark {
@@ -860,18 +861,32 @@ public class PickleSmashCityMap extends JPanel
         this.exitAction = exitAction;
     }
 
-    private boolean isCoachRey(Landmark landmark) {
-        return landmark != null && landmark.npc
-                && "npc_blue_headband".equals(landmark.portraitAssetKey);
+    private String getTrainingCourtBackgroundAsset(Landmark landmark) {
+        if (landmark == null || !landmark.npc || landmark.portraitAssetKey == null) {
+            return null;
+        }
+        switch (landmark.portraitAssetKey) {
+            case "npc_blue_headband":
+                return "Training court background image";
+            case "npc_pink_athlete":
+                return "barangaycourt";
+            case "npc_glasses_backpack":
+                return "citycourt";
+            case "npc_purple_cap":
+                return "provincialcourt";
+            default:
+                return null;
+        }
     }
 
-    private void enterTrainingCourt() {
+    private void enterTrainingCourt(String backgroundAssetName) {
         clearMovementInput();
         closeDialogue();
         if (trainingCourt == null) {
             trainingCourt = new TrainingCourt(playerAnimationSprites, this::leaveTrainingCourt);
         }
         trainingCourt.initialize(
+                backgroundAssetName,
                 getWidth() > 0 ? getWidth() : WINDOW_WIDTH,
                 getHeight() > 0 ? getHeight() : WINDOW_HEIGHT);
         nearbyLandmark = null;
@@ -959,7 +974,6 @@ public class PickleSmashCityMap extends JPanel
         dialoguePageIndex = 0;
         dialogueTypedCharacters = 0;
         dialogueTypeTimer = 0.0;
-        dialoguePageAdvanceTimer = 0.0;
     }
 
     private void closeDialogue() {
@@ -967,11 +981,34 @@ public class PickleSmashCityMap extends JPanel
         dialoguePageIndex = 0;
         dialogueTypedCharacters = 0;
         dialogueTypeTimer = 0.0;
-        dialoguePageAdvanceTimer = 0.0;
+        dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
+        dialogueNextButtonBounds.setBounds(0, 0, 0, 0);
+        dialogueSkipButtonBounds.setBounds(0, 0, 0, 0);
     }
 
     private void advanceDialogue() {
         if (activeDialogue == null) {
+            return;
+        }
+        closeDialogue();
+    }
+
+    private void advanceNpcDialogue() {
+        if (activeDialogue == null || !activeDialogue.npc) {
+            return;
+        }
+        String text = getActiveDialogueText();
+        if (dialogueTypedCharacters < text.length()) {
+            dialogueTypedCharacters = text.length();
+            dialogueTypeTimer = 0.0;
+            return;
+        }
+
+        String[] pages = activeDialogue.dialoguePages;
+        if (pages != null && dialoguePageIndex + 1 < pages.length) {
+            dialoguePageIndex++;
+            dialogueTypedCharacters = 0;
+            dialogueTypeTimer = 0.0;
             return;
         }
         closeDialogue();
@@ -1003,15 +1040,6 @@ public class PickleSmashCityMap extends JPanel
                     dialogueTypeTimer -= charactersToAdd / 38.0;
                     dialogueTypedCharacters = Math.min(
                             text.length(), dialogueTypedCharacters + charactersToAdd);
-                }
-            } else if (activeDialogue.dialoguePages != null
-                    && activeDialogue.dialoguePages.length > 0) {
-                dialoguePageAdvanceTimer += dt;
-                if (dialoguePageAdvanceTimer >= 1.8) {
-                    dialoguePageIndex = (dialoguePageIndex + 1) % activeDialogue.dialoguePages.length;
-                    dialogueTypedCharacters = 0;
-                    dialogueTypeTimer = 0.0;
-                    dialoguePageAdvanceTimer = 0.0;
                 }
             }
         }
@@ -1409,7 +1437,7 @@ public class PickleSmashCityMap extends JPanel
             String dialogueStatus = activeDialogue.zoneTag;
             if (activeDialogue.npc && activeDialogue.dialoguePages != null) {
                 dialogueStatus += " / PAGE " + (dialoguePageIndex + 1) + "/"
-                        + activeDialogue.dialoguePages.length + " AUTO";
+                        + activeDialogue.dialoguePages.length + " / CLICK NEXT OR SKIP";
             }
             if (!activeDialogue.npc) {
                 dialogueStatus += " / E SPACE ESC CLOSE";
@@ -1422,19 +1450,37 @@ public class PickleSmashCityMap extends JPanel
                 visibleText = visibleText.substring(0, Math.min(
                         dialogueTypedCharacters, visibleText.length()));
             }
-            drawWrappedPixelText(g, visibleText, textX, dy + 62, textWidth, 19, 2, 1,
+            drawWrappedPixelText(g, visibleText, textX, dy + 54, textWidth, 19, 2, 1,
                     PickleBallHomeScreen.Palette.TEXT_WHITE);
 
             if (activeDialogue.npc) {
                 dialoguePlayButtonBounds.setBounds(dx + dw - 90, dy + dh - 27, 76, 20);
+                dialogueSkipButtonBounds.setBounds(
+                        dialoguePlayButtonBounds.x - 68, dialoguePlayButtonBounds.y, 60, 20);
+                dialogueNextButtonBounds.setBounds(
+                        dialogueSkipButtonBounds.x - 72, dialoguePlayButtonBounds.y, 64, 20);
+                String nextLabel = activeDialogue.dialoguePages != null
+                        && dialoguePageIndex == activeDialogue.dialoguePages.length - 1
+                        ? "DONE"
+                        : "NEXT";
+                drawPixelButton(g, dialogueNextButtonBounds.x, dialogueNextButtonBounds.y,
+                        dialogueNextButtonBounds.width, dialogueNextButtonBounds.height,
+                        nextLabel, false, 1);
+                drawPixelButton(g, dialogueSkipButtonBounds.x, dialogueSkipButtonBounds.y,
+                        dialogueSkipButtonBounds.width, dialogueSkipButtonBounds.height,
+                        "SKIP", false, 1);
                 drawPixelButton(g, dialoguePlayButtonBounds.x, dialoguePlayButtonBounds.y,
                         dialoguePlayButtonBounds.width, dialoguePlayButtonBounds.height,
                         "PLAY", true, 1);
             } else {
                 dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
+                dialogueNextButtonBounds.setBounds(0, 0, 0, 0);
+                dialogueSkipButtonBounds.setBounds(0, 0, 0, 0);
             }
         } else {
             dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
+            dialogueNextButtonBounds.setBounds(0, 0, 0, 0);
+            dialogueSkipButtonBounds.setBounds(0, 0, 0, 0);
         }
 
     }
@@ -1567,7 +1613,9 @@ public class PickleSmashCityMap extends JPanel
         } else if (code == KeyEvent.VK_E) {
             clearMovementInput();
             if (activeDialogue != null) {
-                if (!activeDialogue.npc) {
+                if (activeDialogue.npc) {
+                    advanceNpcDialogue();
+                } else {
                     advanceDialogue();
                 }
             } else if (nearbyLandmark != null) {
@@ -1578,7 +1626,7 @@ public class PickleSmashCityMap extends JPanel
             keySpaceDown = true;
             if (activeDialogue != null) {
                 if (activeDialogue.npc) {
-                    closeDialogue();
+                    advanceNpcDialogue();
                 } else {
                     advanceDialogue();
                 }
@@ -1588,9 +1636,7 @@ public class PickleSmashCityMap extends JPanel
         } else if (code == KeyEvent.VK_ESCAPE) {
             clearMovementInput();
             if (activeDialogue != null) {
-                if (!activeDialogue.npc) {
-                    closeDialogue();
-                }
+                closeDialogue();
             } else {
                 returnToHome();
             }
@@ -1645,9 +1691,20 @@ public class PickleSmashCityMap extends JPanel
             return;
         }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
+                && dialogueSkipButtonBounds.contains(e.getPoint())) {
+            closeDialogue();
+            return;
+        }
+        if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
+                && dialogueNextButtonBounds.contains(e.getPoint())) {
+            advanceNpcDialogue();
+            return;
+        }
+        if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialoguePlayButtonBounds.contains(e.getPoint())) {
-            if (isCoachRey(activeDialogue)) {
-                enterTrainingCourt();
+            String backgroundAssetName = getTrainingCourtBackgroundAsset(activeDialogue);
+            if (backgroundAssetName != null) {
+                enterTrainingCourt(backgroundAssetName);
             } else {
                 closeDialogue();
             }
@@ -1685,7 +1742,9 @@ public class PickleSmashCityMap extends JPanel
     @Override
     public void mouseMoved(MouseEvent e) {
         boolean hovered = backButtonBounds.contains(e.getPoint())
-                || dialoguePlayButtonBounds.contains(e.getPoint());
+                || dialoguePlayButtonBounds.contains(e.getPoint())
+                || dialogueNextButtonBounds.contains(e.getPoint())
+                || dialogueSkipButtonBounds.contains(e.getPoint());
         if (hovered != backButtonHovered) {
             backButtonHovered = hovered;
             setCursor(hovered ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
