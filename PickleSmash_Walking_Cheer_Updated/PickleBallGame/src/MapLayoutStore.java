@@ -11,8 +11,46 @@ import java.util.List;
 
 public final class MapLayoutStore {
     public static final String FILE_NAME = "map-layout.csv";
+    public static final String PLAYER_CHARACTER_ASSET_KEY = "player_character";
+    public static final int NPC_INTERACTION_RADIUS = 80;
+    public static final double NPC_INTERACTION_AURA_WIDTH_SCALE = 2.0;
+    public static final double NPC_INTERACTION_AURA_HEIGHT_SCALE = 0.8;
 
     private MapLayoutStore() {
+    }
+
+    public static boolean isBlockingAsset(String assetKey) {
+        if (assetKey == null) return false;
+        if (assetKey.startsWith("fence") || assetKey.startsWith("tree_")
+                || "palm_tree".equals(assetKey) || assetKey.startsWith("bush_")
+                || assetKey.startsWith("flower_") || "crop_rows".equals(assetKey)
+                || assetKey.startsWith("town_tree_") || assetKey.startsWith("town_bush_")
+                || assetKey.startsWith("town_flower_") || assetKey.startsWith("town_planter_")
+                || assetKey.startsWith("town_tulips_") || "town_hedge".equals(assetKey)
+                || "town_fence_picket".equals(assetKey)) {
+            return true;
+        }
+        switch (assetKey) {
+            case "training_building":
+            case "barangay_hall":
+            case "city_level_complex":
+            case "provincial_pavilion":
+            case "sari_sari_shop":
+            case "church":
+            case "house_red_roof":
+            case "house_blue_roof":
+            case "wooden_house":
+            case "office_tower":
+            case "fountain":
+            case "street_lamp":
+            case "street_sign":
+            case "bench":
+            case "town_fountain":
+            case "town_windmill":
+                return true;
+            default:
+                return false;
+        }
     }
 
     public static final class Entry {
@@ -23,15 +61,22 @@ public final class MapLayoutStore {
         public int height;
         public int sortY;
         public boolean blocking;
+        public int rotationDegrees;
 
         public Entry(String assetKey, int x, int y, int width, int height, int sortY, boolean blocking) {
+            this(assetKey, x, y, width, height, sortY, blocking, 0);
+        }
+
+        public Entry(String assetKey, int x, int y, int width, int height, int sortY,
+                boolean blocking, int rotationDegrees) {
             this.assetKey = assetKey;
             this.x = x;
             this.y = y;
             this.width = width;
             this.height = height;
             this.sortY = sortY;
-            this.blocking = blocking;
+            this.blocking = blocking || isBlockingAsset(assetKey);
+            this.rotationDegrees = ((rotationDegrees % 360) + 360) % 360;
         }
     }
 
@@ -79,7 +124,8 @@ public final class MapLayoutStore {
                         values[0],
                         parseInt(values[1]), parseInt(values[2]),
                         parseInt(values[3]), parseInt(values[4]),
-                        parseInt(values[5]), Boolean.parseBoolean(values[6])
+                        parseInt(values[5]), Boolean.parseBoolean(values[6]),
+                        values.length >= 8 ? parseInt(values[7]) : 0
                     ));
                 }
             }
@@ -99,7 +145,7 @@ public final class MapLayoutStore {
         File temporaryFile = File.createTempFile(FILE_NAME, ".tmp", parent);
         try {
             try (BufferedWriter writer = Files.newBufferedWriter(temporaryFile.toPath(), StandardCharsets.UTF_8)) {
-                writer.write("# assetKey,x,y,width,height,sortY,blocking\n");
+                writer.write("# assetKey,x,y,width,height,sortY,blocking,rotationDegrees\n");
                 for (Entry entry : entries) {
                     writer.write(String.join(",",
                         csv(entry.assetKey),
@@ -108,7 +154,8 @@ public final class MapLayoutStore {
                         Integer.toString(entry.width),
                         Integer.toString(entry.height),
                         Integer.toString(entry.sortY),
-                        Boolean.toString(entry.blocking)));
+                        Boolean.toString(entry.blocking),
+                        Integer.toString(entry.rotationDegrees)));
                     writer.newLine();
                 }
             }
@@ -157,6 +204,36 @@ public final class MapLayoutStore {
         add(entries, "tree_large", 1132, 810, 76, 110, 920, true);
         add(entries, "palm_tree", 1779, 882, 72, 98, 980, true);
         return entries;
+    }
+
+    public static Entry createPlayerCharacterEntry(List<Entry> entries, int spriteWidth, int spriteHeight) {
+        int buildingX = 180;
+        int buildingY = 58;
+        int buildingWidth = 369;
+        int buildingHeight = 171;
+        int buildingRotation = 0;
+        for (Entry entry : entries) {
+            if ("training_building".equals(entry.assetKey)) {
+                buildingX = entry.x;
+                buildingY = entry.y;
+                buildingWidth = entry.width;
+                buildingHeight = entry.height;
+                buildingRotation = entry.rotationDegrees;
+                break;
+            }
+        }
+
+        int characterHeight = 80;
+        int characterWidth = Math.max(1, (int) Math.round(
+                characterHeight * spriteWidth / (double) Math.max(1, spriteHeight)));
+        double rotatedBuildingHeight = Math.abs(buildingWidth * Math.sin(Math.toRadians(buildingRotation)))
+                + Math.abs(buildingHeight * Math.cos(Math.toRadians(buildingRotation)));
+        double spawnX = buildingX + buildingWidth / 2.0;
+        double spawnY = buildingY + buildingHeight / 2.0 + rotatedBuildingHeight / 2.0 + 32.0;
+        int x = (int) Math.round(spawnX - characterWidth / 2.0);
+        int y = (int) Math.round(spawnY - characterHeight);
+        return new Entry(PLAYER_CHARACTER_ASSET_KEY, x, y, characterWidth,
+                characterHeight, 5000, false);
     }
 
     private static void add(List<Entry> entries, String key, int x, int y, int w, int h, int sortY, boolean blocking) {

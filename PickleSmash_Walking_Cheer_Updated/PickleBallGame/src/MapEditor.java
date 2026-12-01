@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -39,6 +40,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.Timer;
 
 public class MapEditor extends JFrame {
     private static final int MAX_UNDO_STEPS = 100;
@@ -62,6 +64,7 @@ public class MapEditor extends JFrame {
     private JPanel assetSidebar;
     private JSplitPane editorSplit;
     private JButton toggleAssetsButton;
+    private Timer animationTimer;
     private int assetSidebarWidth = 260;
     private JSpinner xSpinner;
     private JSpinner ySpinner;
@@ -107,6 +110,7 @@ public class MapEditor extends JFrame {
         } else {
             entries.addAll(MapLayoutStore.createDefaultEntries());
         }
+        ensurePlayerCharacterEntry();
 
         SwingWorker<BufferedImage, Void> baker = new SwingWorker<BufferedImage, Void>() {
             @Override
@@ -124,14 +128,35 @@ public class MapEditor extends JFrame {
                 try {
                     baseLayer = get();
                     canvas.repaint();
-                } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MapEditor.this, "Could not bake map: " + ex.getMessage());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(MapEditor.this, "Map baking was interrupted.");
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    String message = cause == null ? ex.getMessage() : cause.getMessage();
+                    JOptionPane.showMessageDialog(MapEditor.this, "Could not bake map: " + message);
                 }
             }
         };
         baker.execute();
 
         buildUi();
+        animationTimer = new Timer(120, event -> {
+            boolean animateCanvas = hasAnimatedCharacters();
+            boolean animatePreview = assets.isAnimated(assetList.getSelectedValue());
+            if (!animateCanvas && !animatePreview) {
+                animationTimer.stop();
+                return;
+            }
+            if (animateCanvas) {
+                canvas.repaint();
+            }
+            if (animatePreview) {
+                updateAssetPreview();
+            }
+        });
+        animationTimer.setCoalesce(true);
+        refreshAnimationTimer();
     }
 
     private void buildUi() {
@@ -139,19 +164,23 @@ public class MapEditor extends JFrame {
         toolbar.setFloatable(false);
         JButton saveButton = new JButton("Save");
         JButton addButton = new JButton("Add Asset");
+        JButton addCharacterButton = new JButton("Add Character");
         JButton deleteButton = new JButton("Remove");
         JButton duplicateButton = new JButton("Duplicate");
         JButton resetButton = new JButton("Reset");
         JButton exportButton = new JButton("Export PNG");
         resizeButton = new JButton();
+        JButton rotateButton = new JButton("Rotate (R)");
         undoButton = new JButton("Undo (Ctrl+Z)");
         toggleAssetsButton = new JButton("Hide Assets");
         toolbar.add(saveButton);
         toolbar.add(addButton);
+        toolbar.add(addCharacterButton);
         toolbar.add(deleteButton);
         toolbar.add(duplicateButton);
         toolbar.add(resetButton);
         toolbar.add(resizeButton);
+        toolbar.add(rotateButton);
         toolbar.add(undoButton);
         toolbar.add(exportButton);
         toolbar.add(toggleAssetsButton);
@@ -162,7 +191,7 @@ public class MapEditor extends JFrame {
         canvas = new MapCanvas();
         canvas.setPreferredSize(new Dimension(VIEW_WIDTH, VIEW_HEIGHT));
 
-        assetList = new JList<>(assets.getAssetPaths().keySet().toArray(new String[0]));
+        assetList = new JList<>(assets.getAssetPaths().keySet().toArray(String[]::new));
         assetList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         assetList.setSelectedIndex(0);
         assetList.setCellRenderer(new AssetCellRenderer());
@@ -188,6 +217,8 @@ public class MapEditor extends JFrame {
         heightSpinner = addSpinner(properties, "Height", 100, 1, 5000);
         sortSpinner = addSpinner(properties, "Layer Y", 100, -5000, 5000);
         blockingCheck = new JCheckBox("Blocks player");
+        blockingCheck.setToolTipText("This asset type always blocks player movement.");
+        blockingCheck.setEnabled(false);
 
         assetSidebar = new JPanel(new BorderLayout());
         JPanel assetChooser = new JPanel(new BorderLayout(4, 4));
@@ -207,13 +238,24 @@ public class MapEditor extends JFrame {
                 assetSidebarWidth = editorSplit.getDividerLocation();
             }
         });
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+            .put(KeyStroke.getKeyStroke(KeyEvent.VK_R, 0), "rotate-map-asset");
+        getRootPane().getActionMap().put("rotate-map-asset", new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+                rotateSelectedAsset();
+            }
+        });
 
         saveButton.addActionListener(e -> saveLayout());
         addButton.addActionListener(e -> addAsset());
+        addCharacterButton.setToolTipText("Choose an animated NPC and place it at the current map cursor.");
+        addCharacterButton.addActionListener(e -> addCharacter());
         deleteButton.addActionListener(e -> removeSelected());
         duplicateButton.addActionListener(e -> duplicateSelected());
         resetButton.addActionListener(e -> resetLayout());
         resizeButton.addActionListener(e -> setResizeMode(!resizeMode));
+        rotateButton.addActionListener(e -> rotateSelectedAsset());
         undoButton.addActionListener(e -> undo());
         exportButton.addActionListener(e -> exportPng());
         toggleAssetsButton.addActionListener(e -> toggleAssetSidebar());
@@ -247,6 +289,7 @@ public class MapEditor extends JFrame {
         assetList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 updateAssetPreview();
+                refreshAnimationTimer();
             }
         });
         updateAssetPreview();
@@ -266,7 +309,7 @@ public class MapEditor extends JFrame {
                         && hitResizeHandle(entries.get(selectedIndex), worldPoint)) {
                     MapLayoutStore.Entry entry = entries.get(selectedIndex);
                     resizingSelected = true;
-                    resizeStart = worldPoint;
+                    resizeStart = toAssetLocalPoint(entry, worldPoint);
                     resizeStartWidth = entry.width;
                     resizeStartHeight = entry.height;
                     dragOffset = null;
@@ -306,7 +349,7 @@ public class MapEditor extends JFrame {
                 Point worldPoint = canvas.toWorldPoint(event.getPoint());
                 rememberCanvasPosition(worldPoint);
                 if (resizingSelected && selectedIndex >= 0 && resizeStart != null) {
-                    resizeSelectedAsset(worldPoint);
+                    resizeSelectedAsset(toAssetLocalPoint(entries.get(selectedIndex), worldPoint));
                     return;
                 }
                 if (selectedIndex < 0 || dragOffset == null) return;
@@ -410,6 +453,7 @@ public class MapEditor extends JFrame {
         entries.addAll(copyEntries(state.entries));
         selectedIndex = state.selectedIndex >= 0 && state.selectedIndex < entries.size()
             ? state.selectedIndex : -1;
+        refreshAnimationTimer();
         undoButton.setEnabled(!undoHistory.isEmpty());
         if (selectedIndex >= 0) {
             syncPropertySpinners(entries.get(selectedIndex));
@@ -424,7 +468,7 @@ public class MapEditor extends JFrame {
         for (MapLayoutStore.Entry entry : source) {
             copies.add(new MapLayoutStore.Entry(
                 entry.assetKey, entry.x, entry.y, entry.width, entry.height,
-                entry.sortY, entry.blocking
+                entry.sortY, entry.blocking, entry.rotationDegrees
             ));
         }
         return copies;
@@ -446,13 +490,35 @@ public class MapEditor extends JFrame {
     }
 
     private boolean hitResizeHandle(MapLayoutStore.Entry entry, Point point) {
+        Point localPoint = toAssetLocalPoint(entry, point);
         int halfSize = RESIZE_HANDLE_SIZE / 2;
         return new Rectangle(
             entry.x + entry.width - halfSize,
             entry.y + entry.height - halfSize,
             RESIZE_HANDLE_SIZE,
             RESIZE_HANDLE_SIZE
-        ).contains(point);
+        ).contains(localPoint);
+    }
+
+    private Point toAssetLocalPoint(MapLayoutStore.Entry entry, Point point) {
+        double centerX = entry.x + entry.width / 2.0;
+        double centerY = entry.y + entry.height / 2.0;
+        double radians = Math.toRadians(-entry.rotationDegrees);
+        double dx = point.x - centerX;
+        double dy = point.y - centerY;
+        return new Point(
+            (int) Math.round(centerX + dx * Math.cos(radians) - dy * Math.sin(radians)),
+            (int) Math.round(centerY + dx * Math.sin(radians) + dy * Math.cos(radians))
+        );
+    }
+
+    private void rotateSelectedAsset() {
+        if (selectedIndex < 0 || selectedIndex >= entries.size()) return;
+        MapLayoutStore.Entry entry = entries.get(selectedIndex);
+        if (MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(entry.assetKey)) return;
+        pushUndoState();
+        entry.rotationDegrees = (entry.rotationDegrees + 90) % 360;
+        canvas.repaint();
     }
 
     private void resizeSelectedAsset(Point point) {
@@ -469,6 +535,10 @@ public class MapEditor extends JFrame {
         int nextHeight = Math.max(8, (int) Math.round(height * scale));
         if (entry.width == nextWidth && entry.height == nextHeight) return;
         recordGestureUndo();
+        if (MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(entry.assetKey)) {
+            entry.x += (entry.width - nextWidth) / 2;
+            entry.y += entry.height - nextHeight;
+        }
         entry.width = nextWidth;
         entry.height = nextHeight;
         syncPropertySpinners(entry);
@@ -483,7 +553,13 @@ public class MapEditor extends JFrame {
         int width = ((Number) widthSpinner.getValue()).intValue();
         int height = ((Number) heightSpinner.getValue()).intValue();
         int sortY = ((Number) sortSpinner.getValue()).intValue();
-        boolean blocking = blockingCheck.isSelected();
+        boolean blocking = MapLayoutStore.isBlockingAsset(entry.assetKey) || blockingCheck.isSelected();
+        boolean playerCharacter = MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(entry.assetKey);
+        boolean sizeChanged = entry.width != width || entry.height != height;
+        if (playerCharacter && sizeChanged && x == entry.x && y == entry.y) {
+            x += (entry.width - width) / 2;
+            y += entry.height - height;
+        }
         if (entry.x == x && entry.y == y && entry.width == width && entry.height == height
                 && entry.sortY == sortY && entry.blocking == blocking) {
             return;
@@ -495,6 +571,7 @@ public class MapEditor extends JFrame {
         entry.height = height;
         entry.sortY = sortY;
         entry.blocking = blocking;
+        syncPropertySpinners(entry);
         canvas.repaint();
     }
 
@@ -507,6 +584,7 @@ public class MapEditor extends JFrame {
             heightSpinner.setValue(entry.height);
             sortSpinner.setValue(entry.sortY);
             blockingCheck.setSelected(entry.blocking);
+            blockingCheck.setEnabled(!MapLayoutStore.isBlockingAsset(entry.assetKey));
         } finally {
             syncingProperties = false;
         }
@@ -514,13 +592,15 @@ public class MapEditor extends JFrame {
 
     private void clearPropertySelection() {
         blockingCheck.setSelected(false);
+        blockingCheck.setEnabled(false);
     }
 
     private int hitTest(int screenX, int screenY) {
         List<MapLayoutStore.Entry> ordered = getDrawOrder();
         for (int i = ordered.size() - 1; i >= 0; i--) {
             MapLayoutStore.Entry entry = ordered.get(i);
-            if (new Rectangle(entry.x, entry.y, entry.width, entry.height).contains(screenX, screenY)) {
+            Point localPoint = toAssetLocalPoint(entry, new Point(screenX, screenY));
+            if (new Rectangle(entry.x, entry.y, entry.width, entry.height).contains(localPoint)) {
                 return entries.indexOf(entry);
             }
         }
@@ -547,17 +627,81 @@ public class MapEditor extends JFrame {
     private void addAsset() {
         String key = assetList.getSelectedValue();
         if (key == null) return;
+        if (MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(key)) {
+            for (int i = 0; i < entries.size(); i++) {
+                if (key.equals(entries.get(i).assetKey)) {
+                    selectedIndex = i;
+                    syncPropertySpinners(entries.get(i));
+                    canvas.repaint();
+                    return;
+                }
+            }
+        }
         BufferedImage image = assets.get(key);
-        int width = Math.min(180, Math.max(32, image.getWidth()));
-        int height = Math.min(180, Math.max(32, image.getHeight()));
+        int width;
+        int height;
+        if (assets.isAnimated(key) || MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(key)) {
+            height = 80;
+            width = Math.max(1, (int) Math.round(height * image.getWidth() / (double) image.getHeight()));
+        } else {
+            width = Math.min(180, Math.max(32, image.getWidth()));
+            height = Math.min(180, Math.max(32, image.getHeight()));
+        }
         int x = Math.max(0, Math.min(WORLD_WIDTH - width, lastCanvasWorldPosition.x - width / 2));
         int y = Math.max(0, Math.min(WORLD_HEIGHT - height, lastCanvasWorldPosition.y - height / 2));
-        MapLayoutStore.Entry entry = new MapLayoutStore.Entry(key, x, y, width, height, y + height, false);
+        boolean blocking = MapLayoutStore.isBlockingAsset(key);
+        int sortY = MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(key) ? 5000 : y + height;
+        MapLayoutStore.Entry entry = new MapLayoutStore.Entry(key, x, y, width, height, sortY, blocking);
         pushUndoState();
         entries.add(entry);
         selectedIndex = entries.size() - 1;
         syncPropertySpinners(entry);
+        refreshAnimationTimer();
         canvas.repaint();
+    }
+
+    private void ensurePlayerCharacterEntry() {
+        for (MapLayoutStore.Entry entry : entries) {
+            if (MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(entry.assetKey)) {
+                return;
+            }
+        }
+        BufferedImage sprite = assets.get(MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY);
+        entries.add(MapLayoutStore.createPlayerCharacterEntry(
+                entries, sprite.getWidth(), sprite.getHeight()));
+    }
+
+    private void addCharacter() {
+        List<String> characterKeys = assets.getCharacterAssetKeys();
+        String selectedKey = (String) JOptionPane.showInputDialog(
+            this,
+            "Choose an animated character to place at the current map cursor:",
+            "Add Character",
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            characterKeys.toArray(String[]::new),
+            characterKeys.get(0));
+        if (selectedKey == null) return;
+        assetList.setSelectedValue(selectedKey, true);
+        addAsset();
+    }
+
+    private boolean hasAnimatedCharacters() {
+        for (MapLayoutStore.Entry entry : entries) {
+            if (assets.isAnimated(entry.assetKey)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void refreshAnimationTimer() {
+        if (animationTimer == null) return;
+        if (hasAnimatedCharacters() || assets.isAnimated(assetList.getSelectedValue())) {
+            animationTimer.start();
+        } else {
+            animationTimer.stop();
+        }
     }
 
     private void updateAssetPreview() {
@@ -568,7 +712,7 @@ public class MapEditor extends JFrame {
             return;
         }
         BufferedImage image = assets.get(key);
-        assetPreview.setImage(image);
+        assetPreview.setImage(assets.getFrame(key, System.currentTimeMillis()));
         assetPreviewInfo.setText(key + "  -  " + image.getWidth() + " x " + image.getHeight());
     }
 
@@ -597,6 +741,7 @@ public class MapEditor extends JFrame {
             entries.remove(selectedIndex);
             selectedIndex = -1;
             clearPropertySelection();
+            refreshAnimationTimer();
             canvas.repaint();
         }
     }
@@ -604,14 +749,16 @@ public class MapEditor extends JFrame {
     private void duplicateSelected() {
         if (selectedIndex < 0 || selectedIndex >= entries.size()) return;
         MapLayoutStore.Entry source = entries.get(selectedIndex);
+        if (MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(source.assetKey)) return;
         MapLayoutStore.Entry copy = new MapLayoutStore.Entry(
             source.assetKey, source.x + 16, source.y + 16, source.width,
-            source.height, source.sortY + 16, source.blocking
+            source.height, source.sortY + 16, source.blocking, source.rotationDegrees
         );
         pushUndoState();
         entries.add(copy);
         selectedIndex = entries.size() - 1;
         syncPropertySpinners(copy);
+        refreshAnimationTimer();
         canvas.repaint();
     }
 
@@ -623,7 +770,9 @@ public class MapEditor extends JFrame {
         pushUndoState();
         entries.clear();
         entries.addAll(MapLayoutStore.createDefaultEntries());
+        ensurePlayerCharacterEntry();
         selectedIndex = -1;
+        refreshAnimationTimer();
         canvas.repaint();
     }
 
@@ -664,25 +813,42 @@ public class MapEditor extends JFrame {
             g.drawImage(baseLayer, 0, 0, null);
         }
         List<MapLayoutStore.Entry> ordered = getDrawOrder();
+        for (MapLayoutStore.Entry entry : ordered) {
+            if (assets.isNpcCharacter(entry.assetKey)) {
+                drawNpcInteractionCircle(g, entry, entries.indexOf(entry) == selectedIndex);
+            }
+        }
         for (int i = 0; i < ordered.size(); i++) {
             MapLayoutStore.Entry entry = ordered.get(i);
-            BufferedImage image = assets.get(entry.assetKey);
-            g.drawImage(image, entry.x, entry.y, entry.width, entry.height, null);
+            BufferedImage image = assets.getFrame(entry.assetKey, System.currentTimeMillis());
+            Graphics2D assetGraphics = (Graphics2D) g.create();
+            assetGraphics.rotate(Math.toRadians(entry.rotationDegrees),
+                entry.x + entry.width / 2.0, entry.y + entry.height / 2.0);
+            assetGraphics.drawImage(image, entry.x, entry.y, entry.width, entry.height, null);
+            if (assets.isNpcCharacter(entry.assetKey)) {
+                drawNpcNameTag(g, assets.getNpcDisplayName(entry.assetKey),
+                        entry.x + entry.width / 2, entry.y - 25,
+                        entries.indexOf(entry) == selectedIndex);
+            }
+            if ("fountain".equals(entry.assetKey)) {
+                drawFountainDownwardEffect(assetGraphics,
+                        entry.x, entry.y, entry.width, entry.height);
+            }
             int originalIndex = entries.indexOf(entry);
             if (originalIndex == selectedIndex) {
-                g.setColor(new Color(250, 204, 21));
-                g.setStroke(new java.awt.BasicStroke(3f));
-                g.drawRect(entry.x, entry.y, entry.width, entry.height);
+                assetGraphics.setColor(new Color(250, 204, 21));
+                assetGraphics.setStroke(new java.awt.BasicStroke(3f));
+                assetGraphics.drawRect(entry.x, entry.y, entry.width, entry.height);
                 if (resizeMode) {
                     int handleSize = RESIZE_HANDLE_SIZE;
-                    g.fillRect(
+                    assetGraphics.fillRect(
                         entry.x + entry.width - handleSize / 2,
                         entry.y + entry.height - handleSize / 2,
                         handleSize,
                         handleSize
                     );
-                    g.setColor(Color.BLACK);
-                    g.drawRect(
+                    assetGraphics.setColor(Color.BLACK);
+                    assetGraphics.drawRect(
                         entry.x + entry.width - handleSize / 2,
                         entry.y + entry.height - handleSize / 2,
                         handleSize,
@@ -690,10 +856,84 @@ public class MapEditor extends JFrame {
                     );
                 }
             }
+            assetGraphics.dispose();
         }
         g.setColor(new Color(255, 255, 255, 90));
         for (int x = 0; x <= WORLD_WIDTH; x += TileMap.TILE_SIZE) g.drawLine(x, 0, x, WORLD_HEIGHT);
         for (int y = 0; y <= WORLD_HEIGHT; y += TileMap.TILE_SIZE) g.drawLine(0, y, WORLD_WIDTH, y);
+    }
+
+    private void drawNpcInteractionCircle(Graphics2D g, MapLayoutStore.Entry entry, boolean selected) {
+        int auraWidth = Math.max(1, (int) Math.round(entry.width * MapLayoutStore.NPC_INTERACTION_AURA_WIDTH_SCALE));
+        int auraHeight = Math.max(1, (int) Math.round(entry.height * MapLayoutStore.NPC_INTERACTION_AURA_HEIGHT_SCALE));
+        int centerX = entry.x + entry.width / 2;
+        int centerY = entry.y + entry.height;
+        int x = centerX - auraWidth / 2;
+        int y = centerY - auraHeight / 2;
+        Graphics2D circleGraphics = (Graphics2D) g.create();
+        Color color = selected ? new Color(250, 204, 21) : new Color(14, 165, 233);
+        circleGraphics.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), selected ? 30 : 14));
+        circleGraphics.fillOval(x, y, auraWidth, auraHeight);
+        circleGraphics.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), selected ? 210 : 120));
+        circleGraphics.setStroke(new java.awt.BasicStroke(selected ? 3f : 2f));
+        circleGraphics.drawOval(x, y, auraWidth, auraHeight);
+        circleGraphics.dispose();
+    }
+
+    private void drawNpcNameTag(Graphics2D g, String name, int centerX, int topY, boolean selected) {
+        int scale = 2;
+        int spacing = 1;
+        int padding = 6;
+        int boxWidth = PickleBallHomeScreen.PixelFont.getWidth(name, scale, spacing) + padding * 2;
+        int boxHeight = scale * 7 + 8;
+        int boxX = centerX - boxWidth / 2;
+        g.setColor(new Color(9, 18, 38, 220));
+        g.fillRect(boxX, topY, boxWidth, boxHeight);
+        g.setColor(selected ? new Color(250, 204, 21) : new Color(14, 165, 233));
+        g.drawRect(boxX, topY, boxWidth, boxHeight);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, name, centerX, topY + 4, scale, spacing, Color.WHITE);
+    }
+
+    private void drawFountainDownwardEffect(Graphics2D g, int x, int y, int width, int height) {
+        Graphics2D water = (Graphics2D) g.create();
+        water.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        double centerX = x + width * 0.50;
+        double topY = y + height * 0.39;
+        double basinY = y + height * 0.58;
+        double basinBottomY = y + height * 0.63;
+
+        water.setStroke(new java.awt.BasicStroke(Math.max(2f, (float) (width * 0.018f)),
+                java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+        water.setColor(new Color(125, 225, 255, 230));
+        water.drawLine((int) centerX, (int) topY, (int) centerX, (int) basinY);
+
+        double[] sideOffsets = {-0.13, 0.13, -0.08, 0.08};
+        for (int i = 0; i < sideOffsets.length; i++) {
+            double startX = centerX + width * sideOffsets[i] * 0.18;
+            double endX = centerX + width * sideOffsets[i];
+            double startY = topY + 4;
+            double endY = basinY - height * 0.04;
+            double arc = height * (0.018 + i * 0.002);
+
+            for (int step = 0; step <= 4; step++) {
+                double t = step / 4.0;
+                double dropletX = startX + (endX - startX) * t;
+                double dropletY = startY + (endY - startY) * t - Math.sin(t * Math.PI) * arc;
+                water.setColor(new Color(166, 236, 255, 210));
+                water.fillOval((int) (dropletX - 2.5), (int) (dropletY - 2.5), 5, 5);
+            }
+        }
+
+        water.setColor(new Color(210, 248, 255, 170));
+        water.setStroke(new java.awt.BasicStroke(2f));
+        int rippleWidth = (int) (width * 0.28);
+        int rippleHeight = (int) (height * 0.036);
+        water.drawOval((int) centerX - rippleWidth / 2,
+                (int) basinBottomY - rippleHeight / 2,
+                rippleWidth, rippleHeight);
+        water.dispose();
     }
 
     private class MapCanvas extends JPanel {
@@ -786,7 +1026,12 @@ public class MapEditor extends JFrame {
                 JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
             String key = value == null ? "" : value.toString();
-            label.setText(key);
+            label.setText(MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(key)
+                    ? "PLAYER CHARACTER (PLAYABLE)"
+                    : key);
+            label.setToolTipText(MapLayoutStore.PLAYER_CHARACTER_ASSET_KEY.equals(key)
+                    ? "Resize this character to change the playable map character's size."
+                    : null);
             label.setIcon(thumbnails.computeIfAbsent(key, assetKey -> {
                 BufferedImage image = assets.get(assetKey);
                 BufferedImage thumbnail = new BufferedImage(44, 44, BufferedImage.TYPE_INT_ARGB);
