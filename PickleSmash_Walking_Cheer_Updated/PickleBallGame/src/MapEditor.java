@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
@@ -127,8 +128,13 @@ public class MapEditor extends JFrame {
                 try {
                     baseLayer = get();
                     canvas.repaint();
-                } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(MapEditor.this, "Could not bake map: " + ex.getMessage());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    JOptionPane.showMessageDialog(MapEditor.this, "Map baking was interrupted.");
+                } catch (ExecutionException ex) {
+                    Throwable cause = ex.getCause();
+                    String message = cause == null ? ex.getMessage() : cause.getMessage();
+                    JOptionPane.showMessageDialog(MapEditor.this, "Could not bake map: " + message);
                 }
             }
         };
@@ -185,7 +191,7 @@ public class MapEditor extends JFrame {
         canvas = new MapCanvas();
         canvas.setPreferredSize(new Dimension(VIEW_WIDTH, VIEW_HEIGHT));
 
-        assetList = new JList<>(assets.getAssetPaths().keySet().toArray(new String[0]));
+        assetList = new JList<>(assets.getAssetPaths().keySet().toArray(String[]::new));
         assetList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         assetList.setSelectedIndex(0);
         assetList.setCellRenderer(new AssetCellRenderer());
@@ -673,7 +679,7 @@ public class MapEditor extends JFrame {
             "Add Character",
             JOptionPane.PLAIN_MESSAGE,
             null,
-            characterKeys.toArray(new String[0]),
+            characterKeys.toArray(String[]::new),
             characterKeys.get(0));
         if (selectedKey == null) return;
         assetList.setSelectedValue(selectedKey, true);

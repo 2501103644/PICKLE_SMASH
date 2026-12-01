@@ -5,6 +5,7 @@ import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.locks.LockSupport;
 import javax.swing.*;
 
 /**
@@ -65,6 +66,7 @@ public class PickleSmashCityMap extends JPanel
     private final Rectangle levelSelectionCloseButtonBounds = new Rectangle();
     private final Rectangle levelSelectionPlayButtonBounds = new Rectangle();
     private boolean backButtonHovered = false;
+    private FocusAdapter focusLossListener;
 
     // ------------------------------------------------------------------------
     // 2. CAMERA STATE (SMOOTH ZOOM-IN & CHARACTER TRACKING)
@@ -131,18 +133,7 @@ public class PickleSmashCityMap extends JPanel
         final double indicatorHeight;
 
         Landmark(String title, String zoneTag, String description, double x, double y, double r) {
-            this(title, zoneTag, description, null, x, y, r, false, 0, 0);
-        }
-
-        Landmark(String title, String zoneTag, String description, double x, double y, double r,
-                boolean npc, double indicatorWidth, double indicatorHeight) {
-            this(title, zoneTag, description, null, null, x, y, r, npc, indicatorWidth, indicatorHeight);
-        }
-
-        Landmark(String title, String zoneTag, String description, String portraitAssetKey,
-                double x, double y, double r, boolean npc, double indicatorWidth, double indicatorHeight) {
-            this(title, zoneTag, description, portraitAssetKey, null, x, y, r,
-                    npc, indicatorWidth, indicatorHeight);
+            this(title, zoneTag, description, null, null, x, y, r, false, 0, 0);
         }
 
         Landmark(String title, String zoneTag, String description, String portraitAssetKey,
@@ -196,17 +187,6 @@ public class PickleSmashCityMap extends JPanel
         setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         setBackground(new Color(12, 20, 36));
         setFocusable(true);
-        addKeyListener(this);
-        addMouseWheelListener(this);
-        addMouseMotionListener(this);
-        addMouseListener(this);
-        addFocusListener(new FocusAdapter() {
-            @Override
-            public void focusLost(FocusEvent e) {
-                clearMovementInput();
-            }
-        });
-
         mapAssets = new MapAssetRegistry();
         loadLevelSelectionAssets();
         loadPlayerSprites();
@@ -216,6 +196,35 @@ public class PickleSmashCityMap extends JPanel
 
         camX = playerX;
         camY = playerY;
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        addKeyListener(this);
+        addMouseWheelListener(this);
+        addMouseMotionListener(this);
+        addMouseListener(this);
+        focusLossListener = new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                clearMovementInput();
+            }
+        };
+        addFocusListener(focusLossListener);
+    }
+
+    @Override
+    public void removeNotify() {
+        removeKeyListener(this);
+        removeMouseWheelListener(this);
+        removeMouseMotionListener(this);
+        removeMouseListener(this);
+        if (focusLossListener != null) {
+            removeFocusListener(focusLossListener);
+            focusLossListener = null;
+        }
+        super.removeNotify();
     }
 
     private void respawnAtTrainingBuilding() {
@@ -943,34 +952,25 @@ public class PickleSmashCityMap extends JPanel
         if (landmark == null || !landmark.npc || landmark.portraitAssetKey == null) {
             return null;
         }
-        switch (landmark.portraitAssetKey) {
-            case "npc_blue_headband":
-                return "Training court background image";
-            case "npc_pink_athlete":
-                return "barangaycourt";
-            case "npc_glasses_backpack":
-                return "citycourt";
-            case "npc_purple_cap":
-                return "provincialcourt";
-            default:
-                return null;
-        }
+        return switch (landmark.portraitAssetKey) {
+            case "npc_blue_headband" -> "Training court background image";
+            case "npc_pink_athlete" -> "barangaycourt";
+            case "npc_glasses_backpack" -> "citycourt";
+            case "npc_purple_cap" -> "provincialcourt";
+            default -> null;
+        };
     }
 
     private int getLevelSelectionRow(Landmark landmark) {
         if (landmark == null || !landmark.npc) {
             return -1;
         }
-        switch (landmark.zoneTag) {
-            case "PROVINCIAL LEVEL":
-                return 0;
-            case "CITY LEVEL":
-                return 1;
-            case "BARANGAY LEVEL":
-                return 2;
-            default:
-                return -1;
-        }
+        return switch (landmark.zoneTag) {
+            case "PROVINCIAL LEVEL" -> 0;
+            case "CITY LEVEL" -> 1;
+            case "BARANGAY LEVEL" -> 2;
+            default -> -1;
+        };
     }
 
     private void enterTrainingCourt(String backgroundAssetName) {
@@ -1036,48 +1036,44 @@ public class PickleSmashCityMap extends JPanel
             update(dt);
             repaint();
 
-            try {
-                Thread.sleep(16); // ~60 FPS smooth loop
-            } catch (InterruptedException ignored) {
+            LockSupport.parkNanos(16_000_000L);
+            if (Thread.currentThread().isInterrupted()) {
+                running = false;
             }
         }
     }
 
     private String[] getNpcDialoguePages(String assetKey) {
-        switch (assetKey) {
-            case "npc_blue_headband":
-                return new String[] {
-                        "Welcome, player! I am Coach Rey. Click Play to visit the training court and practice your pickleball skills.",
-                        "Keep your eyes on the ball and stay light on your feet.",
-                        "First, work on a controlled serve. Do not swing too hard.",
-                        "When the return comes back, move into position and prepare early.",
-                        "Good luck in the next match. Come back if you need more advice!"
-                };
-            case "npc_pink_athlete":
-                return new String[] {
-                        "Hi! I am Coach Crizy. Pickleball is easy to start and exciting to master.",
-                        "Try to use short steps instead of crossing your feet while moving.",
-                        "At the kitchen line, keep your paddle in front and wait calmly.",
-                        "Passing shots should stay low. Dinks should stay soft and high over the net.",
-                        "Practice one skill at a time, and your confidence will grow!"
-                };
-            case "npc_glasses_backpack":
-                return new String[] {
-                        "Hello, I am Coach Jay. Today we will review court strategy.",
-                        "Communication is important during doubles. Call shots before they collide.",
-                        "When your partner moves forward, move forward together.",
-                        "A well-placed shot is often better than a very powerful shot.",
-                        "Remember to enjoy the game and respect every opponent."
-                };
-            default:
-                return new String[] {
-                        "Hey! I am Coach Z. There is always something new to learn.",
-                        "Use a relaxed grip and let the paddle move naturally.",
-                        "Aim for open space instead of always hitting toward your opponent.",
-                        "After each practice, take a moment to check what went well.",
-                        "Keep training, stay positive, and have fun on the court!"
-                };
-        }
+        return switch (assetKey) {
+            case "npc_blue_headband" -> new String[] {
+                    "Welcome, player! I am Coach Rey. Click Play to visit the training court and practice your pickleball skills.",
+                    "Keep your eyes on the ball and stay light on your feet.",
+                    "First, work on a controlled serve. Do not swing too hard.",
+                    "When the return comes back, move into position and prepare early.",
+                    "Good luck in the next match. Come back if you need more advice!"
+            };
+            case "npc_pink_athlete" -> new String[] {
+                    "Hi! I am Coach Crizy. Pickleball is easy to start and exciting to master.",
+                    "Try to use short steps instead of crossing your feet while moving.",
+                    "At the kitchen line, keep your paddle in front and wait calmly.",
+                    "Passing shots should stay low. Dinks should stay soft and high over the net.",
+                    "Practice one skill at a time, and your confidence will grow!"
+            };
+            case "npc_glasses_backpack" -> new String[] {
+                    "Hello, I am Coach Jay. Today we will review court strategy.",
+                    "Communication is important during doubles. Call shots before they collide.",
+                    "When your partner moves forward, move forward together.",
+                    "A well-placed shot is often better than a very powerful shot.",
+                    "Remember to enjoy the game and respect every opponent."
+            };
+            default -> new String[] {
+                    "Hey! I am Coach Z. There is always something new to learn.",
+                    "Use a relaxed grip and let the paddle move naturally.",
+                    "Aim for open space instead of always hitting toward your opponent.",
+                    "After each practice, take a moment to check what went well.",
+                    "Keep training, stay positive, and have fun on the court!"
+            };
+        };
     }
 
     private void openDialogue(Landmark landmark) {
@@ -1295,32 +1291,6 @@ public class PickleSmashCityMap extends JPanel
                 return true;
         }
         return false;
-    }
-
-    private String getCurrentDistrictName() {
-        if (playerY < 320) {
-            if (playerX < 640)
-                return "TRAINING CAMPUS";
-            if (playerX < 1280)
-                return "BARANGAY LEVEL";
-            return "RESIDENTIAL STRIP";
-        }
-        if (playerY < 640) {
-            if (playerX < 640)
-                return "MARKET & SARI-SARI";
-            if (playerX < 1280)
-                return "FOUNTAIN PLAZA";
-            if (playerX < 1920)
-                return "CITY LEVEL";
-            return "RIVER FEATURE";
-        }
-        if (playerX < 640)
-            return "RESIDENTIAL HOMES";
-        if (playerX < 1280)
-            return "CHURCH & FARM";
-        if (playerX < 1920)
-            return "PROVINCIAL LEVEL";
-        return "RIVER FEATURE";
     }
 
     // ------------------------------------------------------------------------
@@ -1655,16 +1625,12 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private String getLevelSelectionTitle(int levelRow) {
-        switch (levelRow) {
-            case 0:
-                return "Provincial Level";
-            case 1:
-                return "City Level";
-            case 2:
-                return "Barangay Level";
-            default:
-                throw new IllegalStateException("Unknown level selection row: " + levelRow);
-        }
+        return switch (levelRow) {
+            case 0 -> "Provincial Level";
+            case 1 -> "City Level";
+            case 2 -> "Barangay Level";
+            default -> throw new IllegalStateException("Unknown level selection row: " + levelRow);
+        };
     }
 
     private void drawLevelSelectionRow(Graphics2D g, int levelRow) {

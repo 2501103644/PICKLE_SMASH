@@ -13,7 +13,6 @@ public final class TileMap {
     public static final int WORLD_WIDTH = COLUMNS * TILE_SIZE;
     public static final int WORLD_HEIGHT = ROWS * TILE_SIZE;
 
-    private static final byte GRASS = 0;
     private static final byte DIRT = 1;
     private static final byte PAVED = 2;
     private final byte[][] ground = new byte[ROWS][COLUMNS];
