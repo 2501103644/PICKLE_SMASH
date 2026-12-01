@@ -338,12 +338,13 @@ final class TrainingCourt {
             return;
         }
         shotAnimationTime += dt;
-        if (shotConnected && shotAnimationTime >= shotAnimationDuration) {
+        if (shotAnimationTime >= shotAnimationDuration) {
+            if (!shotConnected) {
+                statusMessage = activeShot == Shot.SMASH ? "SMASH READY" : "HIT READY";
+                statusTimer = 0.1;
+            }
             activeShot = Shot.NONE;
             shotConnected = false;
-        } else if (!shotConnected && shotAnimationTime >= shotAnimationDuration) {
-            statusMessage = activeShot == Shot.SMASH ? "SMASH READY" : "HIT READY";
-            statusTimer = 0.1;
         }
     }
 
