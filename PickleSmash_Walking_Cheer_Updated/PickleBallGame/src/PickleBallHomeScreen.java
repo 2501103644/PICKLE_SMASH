@@ -919,7 +919,6 @@ public class PickleBallHomeScreen extends JFrame {
 
         private void loadAssetsAndEntities() {
             courtBackground = AssetLoader.loadImage("court_background");
-            BufferedImage[] opponentIdleFrames = OpponentIdleSprites.load();
 
             BufferedImage rawSheet = AssetLoader.loadImage("spritesheet");
             BufferedImage cleanSheet = AssetLoader.stripWhiteBackground(rawSheet, 22);
@@ -961,7 +960,7 @@ public class PickleBallHomeScreen extends JFrame {
             rightPlayer = new CourtPlayer(
                     258, 108, false, true,
                     Palette.RIVAL_CYAN,
-                    blueIdle, opponentIdleFrames, blueReady, blueSwing, blueWalkFrames, rallyBall);
+                    blueIdle, null, blueReady, blueSwing, blueWalkFrames, rallyBall);
 
             leftPlayer.setOpponent(rightPlayer);
             rightPlayer.setOpponent(leftPlayer);
