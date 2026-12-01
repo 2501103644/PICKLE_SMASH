@@ -662,17 +662,28 @@ final class TrainingCourt {
 
     private static BufferedImage[] loadSmashFrames(BufferedImage sheet) {
         int frameCount = 8;
-        int cellWidth = sheet.getWidth() / frameCount;
+        int sheetWidth = sheet.getWidth();
+        int frameWidth = (sheetWidth + frameCount - 1) / frameCount;
         int top = (int) Math.round(sheet.getHeight() * 0.34);
         int bottom = (int) Math.round(sheet.getHeight() * 0.76);
-        if (cellWidth == 0 || bottom <= top) {
+        if (frameWidth == 0 || bottom <= top) {
             throw new IllegalStateException("The smash animation sprite sheet has invalid dimensions.");
         }
 
         BufferedImage[] frames = new BufferedImage[frameCount];
         for (int column = 0; column < frames.length; column++) {
-            BufferedImage cell = sheet.getSubimage(column * cellWidth, top, cellWidth, bottom - top);
-            frames[column] = OpponentIdleSprites.removeConnectedCheckerboard(cell);
+            int left = (int) Math.round((double) column * sheetWidth / frameCount);
+            int right = (int) Math.round((double) (column + 1) * sheetWidth / frameCount);
+            int cellWidth = right - left;
+            if (cellWidth <= 0) {
+                throw new IllegalStateException("The smash animation sprite sheet has invalid frame boundaries.");
+            }
+
+            BufferedImage cell = sheet.getSubimage(left, top, cellWidth, bottom - top);
+            BufferedImage cleanedCell = OpponentIdleSprites.removeConnectedCheckerboard(cell);
+            BufferedImage frame = new BufferedImage(frameWidth, bottom - top, BufferedImage.TYPE_INT_ARGB);
+            frame.getRaster().setRect((frameWidth - cellWidth) / 2, 0, cleanedCell.getRaster());
+            frames[column] = frame;
         }
         return frames;
     }
