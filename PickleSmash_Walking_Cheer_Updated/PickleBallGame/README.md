@@ -18,16 +18,20 @@ This is the current Home Screen development build. It keeps the menu visible whi
 
 - `src/PickleBallHomeScreen.java` — main Swing window, live demo loop, menu states, player movement, walk/swing animation states, ball physics, and moving clouds.
 - `src/PickleSmashCityMap.java` — walkable town map opened from PLAY; uses directional idle and walk animations and adds camera-follow movement, collisions, and landmark prompts.
+- `src/TrainingCourt.java` — training-court scene rendered and updated through the city map's existing game loop.
 - `src/TileMap.java` — separate 64 x 36 ground, road, sidewalk, and water layers using 32-pixel tiles.
 - `src/MapAssetRegistry.java` — named map asset keys and their paths inside the supplied map pack, including the playable character, animated NPCs, and flower/bush decorations for the editor.
 - `src/MapEditor.java` — visual map editor for placing, resizing, dragging, removing, and layering registry assets and animated NPCs.
 - `src/MapLayoutStore.java` — saves and loads edited map props as `assets/map/map-layout.csv`.
 - `assets/map/` — supplied map pack. Keep its `Atlases/`, `Sprites/`, `Indexes/`, `References/`, and `Docs/` directories in this exact location; do not flatten or rename them.
-- `assets/map/character/player_walk_sheet.png` — checkerboard-background character sheet; the city map uses its directional idle and walk frames.
+- `assets/map/character/player_walk_sheet.png` — checkerboard-background character sheet; the city map and Training Court use its directional idle and walk frames.
 - `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/court_background.png` — city pickleball court background.
+- `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
+- `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
+- `assets/ball.png` — animated ball flight and impact frames on the Training Court.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
@@ -83,7 +87,8 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
-- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home (or closes an open dialogue first).
+- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. Near Coach Rey, open his dialogue and click PLAY to enter the training court; pressing E alone does not enter. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home.
+- Training court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit and right-click to smash. Click BACK TO TOWN or press ESC to return to the map.
 
 ## Notes
 

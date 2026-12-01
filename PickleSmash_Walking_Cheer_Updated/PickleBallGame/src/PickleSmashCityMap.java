@@ -26,6 +26,11 @@ import javax.swing.*;
 public class PickleSmashCityMap extends JPanel
         implements Runnable, KeyListener, MouseWheelListener, MouseMotionListener, MouseListener {
 
+    private enum Scene {
+        TOWN_MAP,
+        TRAINING_COURT
+    }
+
     // ------------------------------------------------------------------------
     // 1. HD WORLD & VIEWPORT CONSTANTS (16:9 FULL HD ASPECT RATIO)
     // ------------------------------------------------------------------------
@@ -95,6 +100,8 @@ public class PickleSmashCityMap extends JPanel
 
     private Landmark nearbyLandmark = null;
     private Landmark activeDialogue = null;
+    private volatile Scene currentScene = Scene.TOWN_MAP;
+    private TrainingCourt trainingCourt;
     private int dialoguePageIndex = 0;
     private int dialogueTypedCharacters = 0;
     private double dialogueTypeTimer = 0.0;
@@ -853,6 +860,32 @@ public class PickleSmashCityMap extends JPanel
         this.exitAction = exitAction;
     }
 
+    private boolean isCoachRey(Landmark landmark) {
+        return landmark != null && landmark.npc
+                && "npc_blue_headband".equals(landmark.portraitAssetKey);
+    }
+
+    private void enterTrainingCourt() {
+        clearMovementInput();
+        closeDialogue();
+        if (trainingCourt == null) {
+            trainingCourt = new TrainingCourt(playerAnimationSprites, this::leaveTrainingCourt);
+        }
+        trainingCourt.initialize(
+                getWidth() > 0 ? getWidth() : WINDOW_WIDTH,
+                getHeight() > 0 ? getHeight() : WINDOW_HEIGHT);
+        nearbyLandmark = null;
+        currentScene = Scene.TRAINING_COURT;
+        requestFocusInWindow();
+    }
+
+    private void leaveTrainingCourt() {
+        clearMovementInput();
+        nearbyLandmark = null;
+        currentScene = Scene.TOWN_MAP;
+        requestFocusInWindow();
+    }
+
     private void returnToHome() {
         if (exitAction != null) {
             exitAction.run();
@@ -888,7 +921,7 @@ public class PickleSmashCityMap extends JPanel
         switch (assetKey) {
             case "npc_blue_headband":
                 return new String[] {
-                        "Welcome, player! I am Coach Rey. This court is a great place to learn.",
+                        "Welcome, player! I am Coach Rey. Click Play to visit the training court and practice your pickleball skills.",
                         "Keep your eyes on the ball and stay light on your feet.",
                         "First, work on a controlled serve. Do not swing too hard.",
                         "When the return comes back, move into position and prepare early.",
@@ -955,6 +988,11 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void update(double dt) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.update(dt, getWidth(), getHeight());
+            return;
+        }
+
         animTime += dt;
         if (activeDialogue != null && activeDialogue.npc) {
             String text = getActiveDialogueText();
@@ -1158,6 +1196,11 @@ public class PickleSmashCityMap extends JPanel
 
         int vw = getWidth();
         int vh = getHeight();
+
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.render(g, vw, vh);
+            return;
+        }
 
         // 1. Apply Camera Transform (Zoom In & Follow Character)
         Graphics2D worldG = (Graphics2D) g.create();
@@ -1489,6 +1532,11 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void keyPressed(KeyEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.keyPressed(e);
+            return;
+        }
+
         int code = e.getKeyCode();
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP)
             keyUp = true;
@@ -1551,6 +1599,11 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void keyReleased(KeyEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.keyReleased(e);
+            return;
+        }
+
         int code = e.getKeyCode();
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP)
             keyUp = false;
@@ -1575,6 +1628,9 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            return;
+        }
         fullMapOverview = false;
         double delta = (e.getWheelRotation() < 0) ? 0.22 : -0.22;
         targetZoom = Math.max(getMinimumZoom(), Math.min(3.6, targetZoom + delta));
@@ -1584,9 +1640,17 @@ public class PickleSmashCityMap extends JPanel
     @Override
     public void mousePressed(MouseEvent e) {
         requestFocusInWindow();
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.mousePressed(e.getX(), e.getY(), e.getButton(), getWidth(), getHeight());
+            return;
+        }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialoguePlayButtonBounds.contains(e.getPoint())) {
-            closeDialogue();
+            if (isCoachRey(activeDialogue)) {
+                enterTrainingCourt();
+            } else {
+                closeDialogue();
+            }
             return;
         }
         if (SwingUtilities.isLeftMouseButton(e)
