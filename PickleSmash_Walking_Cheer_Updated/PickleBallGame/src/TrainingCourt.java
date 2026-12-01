@@ -324,6 +324,7 @@ final class TrainingCourt {
         shotAnimationTime += dt;
         if (shotConnected && shotAnimationTime >= shotAnimationDuration) {
             activeShot = Shot.NONE;
+            shotConnected = false;
         } else if (!shotConnected) {
             statusMessage = activeShot == Shot.SMASH ? "SMASH READY" : "HIT READY";
             statusTimer = 0.1;
