@@ -258,11 +258,6 @@ final class TrainingCourt {
         double length = Math.hypot(moveX, moveY);
         moveX /= length;
         moveY /= length;
-        if (Math.abs(moveX) > Math.abs(moveY)) {
-            playerDirection = moveX < 0 ? 2 : 3;
-        } else {
-            playerDirection = moveY < 0 ? 1 : 0;
-        }
 
         double speed = keyShift ? 320.0 : 210.0;
         double nextX = playerX + moveX * speed * dt;

@@ -1124,7 +1124,6 @@ public class PickleBallHomeScreen extends JFrame {
                         repaint();
                         return;
                     }
-
                     if (currentState == GameState.LOADING) {
                         return;
                     }
