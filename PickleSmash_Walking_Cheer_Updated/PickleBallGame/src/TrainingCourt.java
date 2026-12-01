@@ -16,6 +16,35 @@ final class TrainingCourt {
         OPPONENT
     }
 
+    private enum TutorialStage {
+        MOVEMENT(
+            "MOVEMENT CONTROLS",
+            "W moves up.",
+            "A moves left.",
+            "S moves down.",
+            "D moves right."
+        ),
+        ACTIONS(
+            "GAME ACTIONS",
+            "Left Mouse Click hits the ball.",
+            "Right Mouse Click performs a powerful smash."
+        ),
+        OBJECTIVE(
+            "GAME OBJECTIVE",
+            "Hit the ball over the net and into your opponent's court.",
+            "Score points by making your opponent miss.",
+            "Use your movement and smash skills to win the match."
+        );
+
+        private final String title;
+        private final String[] instructions;
+
+        TutorialStage(String title, String... instructions) {
+            this.title = title;
+            this.instructions = instructions;
+        }
+    }
+
     private enum Shot {
         NONE,
         HIT,
@@ -24,6 +53,7 @@ final class TrainingCourt {
 
     private enum State {
         READY,
+        TUTORIAL,
         ACTIVE
     }
 
@@ -36,19 +66,19 @@ final class TrainingCourt {
     private static final double OPPONENT_SHOT_SPEED = 260.0;
     private static final double PLAYER_CONTACT_RADIUS = 38.0;
     private static final double[] OPPONENT_IDLE_FRAME_DURATIONS = {0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.8, 1.15};
+    private static final int TUTORIAL_PANEL_MAX_WIDTH = 780;
+    private static final int TUTORIAL_PANEL_MAX_HEIGHT = 420;
 
     private final BufferedImage background;
     private final BufferedImage[] opponentIdleFrames;
     private final BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
-    private final BufferedImage[] ballIdleFrames;
-    private final BufferedImage[] ballSpeedFrames;
-    private final BufferedImage[] ballImpactFrames;
     private final BufferedImage[] normalHitFrames;
     private final Runnable exitAction;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
 
     private State state = State.READY;
+    private TutorialStage tutorialStage = TutorialStage.MOVEMENT;
     private double playerX;
     private double playerY;
     private double walkAnimationTime;
@@ -59,8 +89,6 @@ final class TrainingCourt {
     private double ballY;
     private double ballVelocityX;
     private double ballVelocityY;
-    private double ballAnimationTime;
-    private double ballImpactTimer;
     private double nextServeTimer;
     private double shotAnimationTime;
     private double shotAnimationDuration;
@@ -69,7 +97,6 @@ final class TrainingCourt {
     private BallTarget ballTarget;
     private Shot activeShot = Shot.NONE;
     private boolean shotConnected;
-    private boolean poweredBall;
     private boolean keyUp;
     private boolean keyDown;
     private boolean keyLeft;
@@ -90,10 +117,6 @@ final class TrainingCourt {
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
         this.normalHitFrames = new BufferedImage[NORMAL_HIT_FRAME_COUNT];
         System.arraycopy(smashFrames, NORMAL_HIT_FIRST_FRAME, normalHitFrames, 0, normalHitFrames.length);
-        BufferedImage[][] ballFrames = loadBallFrames(requireImage("ball"));
-        this.ballIdleFrames = ballFrames[0];
-        this.ballSpeedFrames = ballFrames[1];
-        this.ballImpactFrames = ballFrames[2];
         if (exitAction == null) {
             throw new IllegalArgumentException("An exit action is required.");
         }
@@ -110,18 +133,16 @@ final class TrainingCourt {
         playerDirection = 3;
         walkAnimationTime = 0;
         opponentIdleAnimationTime = 0;
-        ballAnimationTime = 0;
-        ballImpactTimer = 0;
         nextServeTimer = 0;
         statusTimer = 0;
         activeShot = Shot.NONE;
         shotConnected = false;
-        poweredBall = false;
         moving = false;
         clearMovementKeys();
         updateOpponentBounds();
+        tutorialStage = TutorialStage.MOVEMENT;
         serveToPlayer(courtWidth, courtHeight);
-        state = State.ACTIVE;
+        state = State.TUTORIAL;
     }
 
     void update(double dt, int width, int height) {
@@ -132,8 +153,6 @@ final class TrainingCourt {
         int courtWidth = Math.max(1, width);
         int courtHeight = Math.max(1, height);
         opponentIdleAnimationTime += dt;
-        ballAnimationTime += dt;
-        ballImpactTimer = Math.max(0, ballImpactTimer - dt);
         statusTimer = Math.max(0, statusTimer - dt);
         updatePlayer(dt, courtWidth, courtHeight);
         updateOpponent(dt, courtWidth, courtHeight);
@@ -169,8 +188,11 @@ final class TrainingCourt {
         drawShadow(g, opponentX, opponentY, opponentWidth);
         drawCharacter(g, opponentSprite, opponentX, opponentY, opponentWidth, opponentHeight, false);
 
-        drawBall(g, height);
-        drawHud(g, width);
+        if (state == State.TUTORIAL) {
+            drawTutorialOverlay(g, width, height);
+        } else {
+            drawHud(g, width);
+        }
         g.dispose();
     }
 
@@ -178,6 +200,9 @@ final class TrainingCourt {
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_ESCAPE) {
             exit();
+            return;
+        }
+        if (state != State.ACTIVE) {
             return;
         }
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP) keyUp = true;
@@ -197,6 +222,12 @@ final class TrainingCourt {
     }
 
     void mousePressed(int x, int y, int button, int width, int height) {
+        if (state == State.TUTORIAL) {
+            if (button == MouseEvent.BUTTON1 && getTutorialOkayBounds(width, height).contains(x, y)) {
+                advanceTutorial();
+            }
+            return;
+        }
         if (button == MouseEvent.BUTTON1 && getExitButtonBounds(width).contains(x, y)) {
             exit();
             return;
@@ -315,29 +346,25 @@ final class TrainingCourt {
         shotConnected = true;
         shotAnimationTime = getShotImpactTime(activeShot);
         ballTarget = BallTarget.OPPONENT;
-        poweredBall = activeShot == Shot.SMASH;
+        boolean poweredShot = activeShot == Shot.SMASH;
         aimBallAt(
             getOpponentPaddleX(height),
             getOpponentPaddleY(height),
-            poweredBall ? SMASH_SHOT_SPEED : NORMAL_SHOT_SPEED
+            poweredShot ? SMASH_SHOT_SPEED : NORMAL_SHOT_SPEED
         );
-        ballImpactTimer = 0.2;
-        statusMessage = poweredBall ? "SMASH!" : "NICE HIT!";
+        statusMessage = poweredShot ? "SMASH!" : "NICE HIT!";
         statusTimer = 1.0;
     }
 
     private void returnBallToPlayer(int width, int height) {
         ballTarget = BallTarget.PLAYER;
-        poweredBall = false;
         aimBallAt(getPlayerPaddleX(height), getPlayerPaddleY(height), OPPONENT_SHOT_SPEED);
-        ballImpactTimer = 0.16;
     }
 
     private void serveToPlayer(int width, int height) {
         ballX = getOpponentPaddleX(height);
         ballY = getOpponentPaddleY(height);
         ballTarget = BallTarget.PLAYER;
-        poweredBall = false;
         aimBallAt(getPlayerPaddleX(height), getPlayerPaddleY(height), OPPONENT_SHOT_SPEED);
     }
 
@@ -467,40 +494,6 @@ final class TrainingCourt {
         return new Rectangle2D.Double(x - 12, y - 10, 24, 14);
     }
 
-    private void drawBall(Graphics2D g, int height) {
-        if (ballTarget == null) {
-            return;
-        }
-        g.setColor(new Color(15, 23, 42, 100));
-        g.fillOval((int) Math.round(ballX - 8), (int) Math.round(ballY + 9), 16, 6);
-
-        BufferedImage sprite;
-        int size;
-        if (ballImpactTimer > 0) {
-            int frame = Math.min(ballImpactFrames.length - 1, (int) ((0.2 - ballImpactTimer) * 24));
-            sprite = ballImpactFrames[frame];
-            size = Math.max(40, (int) Math.round(height * 0.075));
-        } else if (poweredBall) {
-            sprite = ballSpeedFrames[(int) (ballAnimationTime * 14) % ballSpeedFrames.length];
-            size = Math.max(24, (int) Math.round(height * 0.045));
-        } else {
-            sprite = ballIdleFrames[(int) (ballAnimationTime * 9) % ballIdleFrames.length];
-            size = Math.max(22, (int) Math.round(height * 0.04));
-        }
-
-        double aspect = (double) sprite.getWidth() / sprite.getHeight();
-        int drawWidth = Math.max(1, (int) Math.round(size * aspect));
-        int drawHeight = size;
-        boolean flip = ballVelocityX < 0 && ballImpactTimer <= 0;
-        int drawX = (int) Math.round(ballX - drawWidth / 2.0);
-        int drawY = (int) Math.round(ballY - drawHeight / 2.0);
-        if (flip) {
-            g.drawImage(sprite, drawX + drawWidth, drawY, -drawWidth, drawHeight, null);
-        } else {
-            g.drawImage(sprite, drawX, drawY, drawWidth, drawHeight, null);
-        }
-    }
-
     private void drawCharacter(
             Graphics2D g, BufferedImage sprite, double x, double y, int width, int height, boolean flip) {
         int left = (int) Math.round(x - width * 0.5);
@@ -551,12 +544,104 @@ final class TrainingCourt {
         g.dispose();
     }
 
+    private void drawTutorialOverlay(Graphics2D g, int width, int height) {
+        Rectangle panel = getTutorialPanelBounds(width, height);
+        Rectangle okayButton = getTutorialOkayBounds(width, height);
+        g.setColor(new Color(4, 12, 28, 205));
+        g.fillRect(0, 0, width, height);
+
+        g.setColor(new Color(56, 189, 248));
+        g.fillRect(panel.x - 4, panel.y - 4, panel.width + 8, panel.height + 8);
+        g.setColor(new Color(10, 32, 65, 250));
+        g.fillRect(panel.x, panel.y, panel.width, panel.height);
+        g.setColor(new Color(250, 204, 21));
+        g.fillRect(panel.x + 18, panel.y + 18, Math.max(1, panel.width - 36), 4);
+
+        int stageScale = panel.width >= 520 ? 2 : 1;
+        PickleBallHomeScreen.PixelFont.draw(
+            g, "STAGE " + (tutorialStage.ordinal() + 1) + " OF 3",
+            panel.x + 24, panel.y + 34, 1, 1, new Color(250, 204, 21));
+        PickleBallHomeScreen.PixelFont.drawCentered(
+            g, tutorialStage.title, panel.x + panel.width / 2, panel.y + 56,
+            stageScale, 1, Color.WHITE);
+
+        int fontSize = Math.max(11, Math.min(18, panel.width / 42));
+        g.setFont(new Font("Monospaced", Font.BOLD, fontSize));
+        g.setColor(new Color(226, 232, 240));
+        FontMetrics metrics = g.getFontMetrics();
+        int textY = panel.y + 104;
+        int maxTextWidth = panel.width - 56;
+        for (String instruction : tutorialStage.instructions) {
+            textY = drawWrappedCenteredText(
+                g, instruction, panel.x + panel.width / 2, textY, maxTextWidth, metrics);
+            textY += 8;
+        }
+
+        g.setColor(new Color(250, 204, 21));
+        g.fillRect(okayButton.x - 3, okayButton.y - 3, okayButton.width + 6, okayButton.height + 6);
+        g.setColor(new Color(14, 165, 233));
+        g.fillRect(okayButton.x, okayButton.y, okayButton.width, okayButton.height);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+            g, "OKAY", okayButton.x + okayButton.width / 2, okayButton.y + (okayButton.height - 14) / 2,
+            2, 1, Color.WHITE);
+    }
+
+    private int drawWrappedCenteredText(
+            Graphics2D g, String text, int centerX, int baseline, int maxWidth, FontMetrics metrics) {
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split("\\s+")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && metrics.stringWidth(candidate) > maxWidth) {
+                g.drawString(line.toString(), centerX - metrics.stringWidth(line.toString()) / 2, baseline);
+                baseline += metrics.getHeight() + 4;
+                line.setLength(0);
+            }
+            if (line.length() > 0) {
+                line.append(' ');
+            }
+            line.append(word);
+        }
+        if (line.length() > 0) {
+            g.drawString(line.toString(), centerX - metrics.stringWidth(line.toString()) / 2, baseline);
+            baseline += metrics.getHeight() + 4;
+        }
+        return baseline;
+    }
+
+    private Rectangle getTutorialPanelBounds(int width, int height) {
+        int panelWidth = Math.min(TUTORIAL_PANEL_MAX_WIDTH, Math.max(1, width - 32));
+        int panelHeight = Math.min(TUTORIAL_PANEL_MAX_HEIGHT, Math.max(1, height - 32));
+        return new Rectangle((width - panelWidth) / 2, (height - panelHeight) / 2, panelWidth, panelHeight);
+    }
+
+    private Rectangle getTutorialOkayBounds(int width, int height) {
+        Rectangle panel = getTutorialPanelBounds(width, height);
+        int buttonWidth = Math.min(184, Math.max(1, panel.width - 48));
+        int buttonHeight = Math.min(48, Math.max(1, panel.height / 7));
+        return new Rectangle(
+            panel.x + (panel.width - buttonWidth) / 2,
+            panel.y + panel.height - buttonHeight - 22,
+            buttonWidth,
+            buttonHeight
+        );
+    }
+
+    private void advanceTutorial() {
+        if (tutorialStage == TutorialStage.MOVEMENT) {
+            tutorialStage = TutorialStage.ACTIONS;
+        } else if (tutorialStage == TutorialStage.ACTIONS) {
+            tutorialStage = TutorialStage.OBJECTIVE;
+        } else {
+            state = State.ACTIVE;
+        }
+    }
+
     private Rectangle getExitButtonBounds(int width) {
         return new Rectangle(Math.max(12, width - 190), 24, 168, 42);
     }
 
     private void exit() {
-        if (state != State.ACTIVE) {
+        if (state == State.READY) {
             return;
         }
         state = State.READY;
@@ -589,58 +674,12 @@ final class TrainingCourt {
         return frames;
     }
 
-    private static BufferedImage[][] loadBallFrames(BufferedImage sheet) {
-        int cellWidth = sheet.getWidth() / 6;
-        int cellHeight = sheet.getHeight() / 3;
-        BufferedImage[][] frames = new BufferedImage[3][];
-        for (int row = 0; row < frames.length; row++) {
-            int count = row == 2 ? 5 : 6;
-            frames[row] = new BufferedImage[count];
-            for (int column = 0; column < count; column++) {
-                BufferedImage cell = sheet.getSubimage(
-                    column * cellWidth, row * cellHeight, cellWidth, cellHeight);
-                frames[row][column] = trimToContent(
-                    OpponentIdleSprites.removeConnectedCheckerboard(cell));
-            }
-        }
-        return frames;
-    }
-
-    private static BufferedImage trimToContent(BufferedImage image) {
-        int minX = image.getWidth();
-        int minY = image.getHeight();
-        int maxX = -1;
-        int maxY = -1;
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                if (((image.getRGB(x, y) >>> 24) & 0xFF) > 20) {
-                    minX = Math.min(minX, x);
-                    minY = Math.min(minY, y);
-                    maxX = Math.max(maxX, x);
-                    maxY = Math.max(maxY, y);
-                }
-            }
-        }
-        if (maxX < minX || maxY < minY) {
-            throw new IllegalStateException("A ball sprite frame is empty.");
-        }
-        int left = Math.max(0, minX - 2);
-        int top = Math.max(0, minY - 2);
-        int right = Math.min(image.getWidth(), maxX + 3);
-        int bottom = Math.min(image.getHeight(), maxY + 3);
-        BufferedImage trimmed = new BufferedImage(right - left, bottom - top, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D graphics = trimmed.createGraphics();
-        graphics.drawImage(image, 0, 0, right - left, bottom - top, left, top, right, bottom, null);
-        graphics.dispose();
-        return trimmed;
+    private static double clamp(double value, double minimum, double maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
     }
 
     private static double distance(double x1, double y1, double x2, double y2) {
         return Math.hypot(x1 - x2, y1 - y2);
-    }
-
-    private static double clamp(double value, double minimum, double maximum) {
-        return Math.max(minimum, Math.min(maximum, value));
     }
 
     private static double moveToward(double current, double target, double maxStep) {
