@@ -1333,8 +1333,8 @@ public class PickleSmashCityMap extends JPanel
 
         // Active Landmark RPG Dialogue Box
         if (activeDialogue != null) {
-            int dw = Math.min(720, vw - 48);
-            int dh = 135;
+            int dw = Math.min(740, vw - 48);
+            int dh = 150;
             int dx = (vw - dw) / 2;
             int dy = vh - dh - 52;
 
