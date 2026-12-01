@@ -65,6 +65,8 @@ final class TrainingCourt {
     private static final double SMASH_SHOT_SPEED = 460.0;
     private static final double OPPONENT_SHOT_SPEED = 260.0;
     private static final double PLAYER_CONTACT_RADIUS = 38.0;
+    private static final double SHOT_SPRITE_SCALE = 1.45;
+    private static final double SHOT_FRAME_BOTTOM_PADDING = 0.17;
     private static final double[] OPPONENT_IDLE_FRAME_DURATIONS = {0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.8, 1.15};
     private static final int TUTORIAL_PANEL_MAX_WIDTH = 780;
     private static final int TUTORIAL_PANEL_MAX_HEIGHT = 420;
@@ -185,7 +187,14 @@ final class TrainingCourt {
         int playerWidth = getPlayerSpriteWidth(playerHeight);
         BufferedImage playerSprite = getCurrentPlayerSprite();
         drawShadow(g, playerX, playerY, playerWidth);
-        drawCharacter(g, playerSprite, playerX, playerY, playerWidth, playerHeight, false);
+        if (activeShot == Shot.NONE) {
+            drawCharacter(g, playerSprite, playerX, playerY, playerWidth, playerHeight, false);
+        } else {
+            int shotHeight = (int) Math.round(playerHeight * SHOT_SPRITE_SCALE);
+            int shotWidth = (int) Math.round(playerWidth * SHOT_SPRITE_SCALE);
+            double shotBottom = playerY + shotHeight * SHOT_FRAME_BOTTOM_PADDING;
+            drawCharacter(g, playerSprite, playerX, shotBottom, shotWidth, shotHeight, false);
+        }
 
         BufferedImage opponentSprite = getCurrentOpponentIdleSprite();
         int opponentHeight = getOpponentSpriteHeight(height);
@@ -324,12 +333,9 @@ final class TrainingCourt {
             return;
         }
         shotAnimationTime += dt;
-        if (shotConnected && shotAnimationTime >= shotAnimationDuration) {
+        if (shotAnimationTime >= shotAnimationDuration) {
             activeShot = Shot.NONE;
             shotConnected = false;
-        } else if (!shotConnected) {
-            statusMessage = activeShot == Shot.SMASH ? "SMASH READY" : "HIT READY";
-            statusTimer = 0.1;
         }
     }
 
@@ -407,10 +413,6 @@ final class TrainingCourt {
         if (activeShot != Shot.NONE) {
             BufferedImage[] frames = getShotFrames(activeShot);
             int frame = Math.min(frames.length - 1, (int) (shotAnimationTime / 0.09));
-            int impactFrame = activeShot == Shot.SMASH ? SMASH_IMPACT_FRAME : NORMAL_HIT_IMPACT_FRAME;
-            if (!shotConnected && frame >= impactFrame) {
-                frame = impactFrame;
-            }
             return frames[frame];
         }
         if (!moving) {
