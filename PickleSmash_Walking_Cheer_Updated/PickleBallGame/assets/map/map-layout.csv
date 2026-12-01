@@ -757,7 +757,7 @@ grass_tile,2032,360,152,155,529,false,0
 npc_blue_headband,384,232,46,59,1000,false,0
 npc_pink_athlete,968,232,46,64,1000,false,0
 npc_glasses_backpack,1608,496,38,64,1000,false,0
-npc_purple_cap,1600,888,41,54,1000,false,0
+npc_purple_cap,1600,848,41,54,1000,false,0
 grass_tile,-56,-8,132,135,527,false,0
 grass_tile,-56,88,132,135,543,false,0
 grass_tile,-56,184,132,135,559,false,0
@@ -771,3 +771,7 @@ grass_tile,-56,912,132,135,671,false,0
 grass_tile,-56,1016,132,135,687,false,0
 grass_tile,-56,1032,132,135,703,false,0
 player_character,392,304,27,61,5000,false,0
+town_mailbox,320,520,29,45,1000,false,0
+town_fire_hydrant,576,528,23,38,1000,false,0
+town_tulips_pink,576,224,42,31,900,true,0
+town_cat_lying,464,544,26,20,900,false,0

@@ -23,7 +23,11 @@ public final class MapLayoutStore {
         if (assetKey == null) return false;
         if (assetKey.startsWith("fence") || assetKey.startsWith("tree_")
                 || "palm_tree".equals(assetKey) || assetKey.startsWith("bush_")
-                || assetKey.startsWith("flower_") || "crop_rows".equals(assetKey)) {
+                || assetKey.startsWith("flower_") || "crop_rows".equals(assetKey)
+                || assetKey.startsWith("town_tree_") || assetKey.startsWith("town_bush_")
+                || assetKey.startsWith("town_flower_") || assetKey.startsWith("town_planter_")
+                || assetKey.startsWith("town_tulips_") || "town_hedge".equals(assetKey)
+                || "town_fence_picket".equals(assetKey)) {
             return true;
         }
         switch (assetKey) {
@@ -41,6 +45,8 @@ public final class MapLayoutStore {
             case "street_lamp":
             case "street_sign":
             case "bench":
+            case "town_fountain":
+            case "town_windmill":
                 return true;
             default:
                 return false;

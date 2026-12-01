@@ -28,7 +28,8 @@ public class PickleSmashCityMap extends JPanel
 
     private enum Scene {
         TOWN_MAP,
-        TRAINING_COURT
+        TRAINING_COURT,
+        LEVEL_SELECT
     }
 
     // ------------------------------------------------------------------------
@@ -43,6 +44,8 @@ public class PickleSmashCityMap extends JPanel
     private BufferedImage worldBaseCache;
     private final TileMap tileMap = new TileMap();
     private final MapAssetRegistry mapAssets;
+    private BufferedImage levelSelectionTrophy;
+    private final BufferedImage[][] levelSelectionCharacters = new BufferedImage[3][3];
     private long mapLayoutModified = Long.MIN_VALUE;
     private long mapLayoutLength = -1;
     private long lastMapLayoutCheck;
@@ -58,6 +61,8 @@ public class PickleSmashCityMap extends JPanel
     private final Rectangle dialoguePlayButtonBounds = new Rectangle();
     private final Rectangle dialogueNextButtonBounds = new Rectangle();
     private final Rectangle dialogueSkipButtonBounds = new Rectangle();
+    private final Rectangle levelSelectionCloseButtonBounds = new Rectangle();
+    private final Rectangle levelSelectionPlayButtonBounds = new Rectangle();
     private boolean backButtonHovered = false;
 
     // ------------------------------------------------------------------------
@@ -103,6 +108,8 @@ public class PickleSmashCityMap extends JPanel
     private Landmark nearbyLandmark = null;
     private Landmark activeDialogue = null;
     private volatile Scene currentScene = Scene.TOWN_MAP;
+    private int selectedLevelRow = 2;
+    private String selectedCourtBackgroundAsset;
     private TrainingCourt trainingCourt;
     private int dialoguePageIndex = 0;
     private int dialogueTypedCharacters = 0;
@@ -200,6 +207,7 @@ public class PickleSmashCityMap extends JPanel
         });
 
         mapAssets = new MapAssetRegistry();
+        loadLevelSelectionAssets();
         loadPlayerSprites();
         buildWorldData();
         respawnAtTrainingBuilding();
@@ -282,6 +290,31 @@ public class PickleSmashCityMap extends JPanel
             }
         }
         setPlayerJerseyColor(new Color(220, 38, 38));
+    }
+
+    private void loadLevelSelectionAssets() {
+        levelSelectionTrophy = requireLevelSelectionImage("champion_trophy");
+        BufferedImage characterSheet = requireLevelSelectionImage("champion_characters_sheet");
+        if (characterSheet.getWidth() < 960 || characterSheet.getHeight() < 768) {
+            throw new IllegalStateException("Barangay champion character sheet must be at least 960x768 pixels.");
+        }
+
+        for (int levelRow = 0; levelRow < levelSelectionCharacters.length; levelRow++) {
+            int sheetRow = levelSelectionCharacters.length - levelRow - 1;
+            for (int character = 0; character < levelSelectionCharacters[levelRow].length; character++) {
+                int sourceX = 192 + character * 256;
+                levelSelectionCharacters[levelRow][character] =
+                        characterSheet.getSubimage(sourceX, sheetRow * 256, 256, 256);
+            }
+        }
+    }
+
+    private BufferedImage requireLevelSelectionImage(String assetName) {
+        BufferedImage image = AssetLoader.loadImage("levels/barangay/" + assetName);
+        if (image == null) {
+            throw new IllegalStateException("Could not load assets/levels/barangay/" + assetName + ".png");
+        }
+        return image;
     }
 
     static BufferedImage[] extractPlayerIdleFrames(BufferedImage sheet) {
@@ -582,9 +615,11 @@ public class PickleSmashCityMap extends JPanel
             if (mapAssets.isNpcCharacter(entry.assetKey)) {
                 String npcName = mapAssets.getNpcDisplayName(entry.assetKey);
                 String[] dialoguePages = getNpcDialoguePages(entry.assetKey);
+                String levelTag = getNpcLevelTag(
+                        entry.x + entry.width / 2.0, entry.y + entry.height);
                 npcLandmarks.add(new Landmark(
                         npcName,
-                        "TOWN RESIDENT",
+                        levelTag == null ? "TOWN RESIDENT" : levelTag,
                         dialoguePages[0],
                         entry.assetKey,
                         dialoguePages,
@@ -630,6 +665,26 @@ public class PickleSmashCityMap extends JPanel
         mapLayoutModified = layoutFile.isFile() ? layoutFile.lastModified() : Long.MIN_VALUE;
         mapLayoutLength = layoutFile.isFile() ? layoutFile.length() : -1;
         repaint();
+    }
+
+    private String getNpcLevelTag(double x, double y) {
+        Landmark closestLevelLandmark = null;
+        double closestDistance = Double.POSITIVE_INFINITY;
+        for (Landmark landmark : landmarks) {
+            if (!"BARANGAY LEVEL".equals(landmark.zoneTag)
+                    && !"CITY LEVEL".equals(landmark.zoneTag)
+                    && !"PROVINCIAL LEVEL".equals(landmark.zoneTag)) {
+                continue;
+            }
+            double distance = Math.hypot(x - landmark.interactX, y - landmark.interactY);
+            if (distance < closestDistance) {
+                closestLevelLandmark = landmark;
+                closestDistance = distance;
+            }
+        }
+        return closestDistance <= 260 && closestLevelLandmark != null
+                ? closestLevelLandmark.zoneTag
+                : null;
     }
 
     private void checkForMapLayoutChanges(long now) {
@@ -879,6 +934,22 @@ public class PickleSmashCityMap extends JPanel
         }
     }
 
+    private int getLevelSelectionRow(Landmark landmark) {
+        if (landmark == null || !landmark.npc) {
+            return -1;
+        }
+        switch (landmark.zoneTag) {
+            case "PROVINCIAL LEVEL":
+                return 0;
+            case "CITY LEVEL":
+                return 1;
+            case "BARANGAY LEVEL":
+                return 2;
+            default:
+                return -1;
+        }
+    }
+
     private void enterTrainingCourt(String backgroundAssetName) {
         clearMovementInput();
         closeDialogue();
@@ -891,6 +962,23 @@ public class PickleSmashCityMap extends JPanel
                 getHeight() > 0 ? getHeight() : WINDOW_HEIGHT);
         nearbyLandmark = null;
         currentScene = Scene.TRAINING_COURT;
+        requestFocusInWindow();
+    }
+
+    private void enterLevelSelection() {
+        clearMovementInput();
+        closeDialogue();
+        nearbyLandmark = null;
+        currentScene = Scene.LEVEL_SELECT;
+        requestFocusInWindow();
+    }
+
+    private void leaveLevelSelection() {
+        levelSelectionCloseButtonBounds.setBounds(0, 0, 0, 0);
+        levelSelectionPlayButtonBounds.setBounds(0, 0, 0, 0);
+        selectedCourtBackgroundAsset = null;
+        currentScene = Scene.TOWN_MAP;
+        clearMovementInput();
         requestFocusInWindow();
     }
 
@@ -1029,7 +1117,6 @@ public class PickleSmashCityMap extends JPanel
             trainingCourt.update(dt, getWidth(), getHeight());
             return;
         }
-
         animTime += dt;
         if (activeDialogue != null && activeDialogue.npc) {
             String text = getActiveDialogueText();
@@ -1229,7 +1316,6 @@ public class PickleSmashCityMap extends JPanel
             trainingCourt.render(g, vw, vh);
             return;
         }
-
         // 1. Apply Camera Transform (Zoom In & Follow Character)
         Graphics2D worldG = (Graphics2D) g.create();
         worldG.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -1242,6 +1328,9 @@ public class PickleSmashCityMap extends JPanel
 
         // 2. Render Crisp Screen-Space HUD Overlay
         drawScreenHUD(g, vw, vh);
+        if (currentScene == Scene.LEVEL_SELECT) {
+            drawLevelSelectionOverlay(g, vw, vh);
+        }
     }
 
     private void renderCompleteWorldScene(Graphics2D g) {
@@ -1485,6 +1574,94 @@ public class PickleSmashCityMap extends JPanel
 
     }
 
+    private void drawLevelSelectionOverlay(Graphics2D g, int vw, int vh) {
+        double scale = Math.min((vw - 32.0) / 694.0, (vh - 32.0) / 658.0);
+        scale = Math.max(0.1, scale);
+        int panelWidth = (int) Math.round(694 * scale);
+        int panelHeight = (int) Math.round(658 * scale);
+        int panelX = (vw - panelWidth) / 2;
+        int panelY = (vh - panelHeight) / 2;
+
+        g.setColor(new Color(0, 0, 0, 185));
+        g.fillRect(0, 0, vw, vh);
+
+        Graphics2D panel = (Graphics2D) g.create();
+        panel.translate(panelX, panelY);
+        panel.scale(scale, scale);
+        enablePixelArtRendering(panel);
+        panel.setColor(new Color(255, 220, 87));
+        panel.fillRect(0, 0, 694, 658);
+        panel.setColor(new Color(63, 56, 23));
+        panel.fillRect(31, 20, 633, 621);
+
+        panel.drawImage(levelSelectionTrophy, 294, 42, 106, 106, null);
+        drawLevelSelectionRow(
+                panel, getLevelSelectionTitle(selectedLevelRow), 240, 370, selectedLevelRow);
+
+        levelSelectionCloseButtonBounds.setBounds(
+                panelX + (int) Math.round(632 * scale),
+                panelY + (int) Math.round(30 * scale),
+                (int) Math.round(26 * scale),
+                (int) Math.round(26 * scale));
+        drawPixelButton(panel, 632, 30, 26, 26, "X", false, 1);
+        levelSelectionPlayButtonBounds.setBounds(
+                panelX + (int) Math.round(280 * scale),
+                panelY + (int) Math.round(535 * scale),
+                (int) Math.round(134 * scale),
+                (int) Math.round(30 * scale));
+        drawPixelButton(panel, 280, 535, 134, 30, "PLAY MATCH", true, 1);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                panel, "ESC / X TO CLOSE", 347, 615, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
+        panel.dispose();
+    }
+
+    private String getLevelSelectionTitle(int levelRow) {
+        switch (levelRow) {
+            case 0:
+                return "Provincial Level";
+            case 1:
+                return "City Level";
+            case 2:
+                return "Barangay Level";
+            default:
+                throw new IllegalStateException("Unknown level selection row: " + levelRow);
+        }
+    }
+
+    private void drawLevelSelectionRow(
+            Graphics2D g, String title, int titleY, int centerY, int levelRow) {
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, title, 347, titleY, 2, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);
+
+        int[] centers = { 242, 347, 452 };
+        for (int character = 0; character < centers.length; character++) {
+            int centerX = centers[character];
+            g.setColor(new Color(35, 31, 17));
+            g.fillOval(centerX - 40, centerY - 40, 80, 80);
+            g.drawImage(levelSelectionCharacters[levelRow][character],
+                    centerX - 36, centerY - 36, 72, 72, null);
+            g.setColor(Color.BLACK);
+            g.setStroke(new BasicStroke(3f));
+            g.drawOval(centerX - 40, centerY - 40, 80, 80);
+
+            if (character < centers.length - 1) {
+                drawLevelSelectionArrow(g, centerX + 42, centerY, centers[character + 1] - 44);
+            }
+        }
+
+        g.setColor(new Color(181, 92, 255));
+        g.setStroke(new BasicStroke(2f));
+        g.drawRect(centers[2] - 42, centerY - 42, 84, 84);
+    }
+
+    private void drawLevelSelectionArrow(Graphics2D g, int startX, int centerY, int endX) {
+        g.setColor(PickleBallHomeScreen.Palette.TEXT_WHITE);
+        g.setStroke(new BasicStroke(2f));
+        g.drawLine(startX, centerY, endX - 5, centerY);
+        g.drawLine(endX - 10, centerY - 5, endX - 5, centerY);
+        g.drawLine(endX - 10, centerY + 5, endX - 5, centerY);
+    }
+
     private static void drawPixelPanel(Graphics2D g, int x, int y, int w, int h) {
         g.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
         g.fillRect(x, y, w, h);
@@ -1584,6 +1761,12 @@ public class PickleSmashCityMap extends JPanel
         }
 
         int code = e.getKeyCode();
+        if (currentScene == Scene.LEVEL_SELECT) {
+            if (code == KeyEvent.VK_ESCAPE || code == KeyEvent.VK_BACK_SPACE) {
+                leaveLevelSelection();
+            }
+            return;
+        }
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP)
             keyUp = true;
         if (code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN)
@@ -1649,6 +1832,9 @@ public class PickleSmashCityMap extends JPanel
             trainingCourt.keyReleased(e);
             return;
         }
+        if (currentScene == Scene.LEVEL_SELECT) {
+            return;
+        }
 
         int code = e.getKeyCode();
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP)
@@ -1674,7 +1860,8 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseWheelMoved(MouseWheelEvent e) {
-        if (currentScene == Scene.TRAINING_COURT) {
+        if (currentScene == Scene.TRAINING_COURT
+                || currentScene == Scene.LEVEL_SELECT) {
             return;
         }
         fullMapOverview = false;
@@ -1690,6 +1877,17 @@ public class PickleSmashCityMap extends JPanel
             trainingCourt.mousePressed(e.getX(), e.getY(), e.getButton(), getWidth(), getHeight());
             return;
         }
+        if (currentScene == Scene.LEVEL_SELECT) {
+            if (SwingUtilities.isLeftMouseButton(e)
+                    && levelSelectionCloseButtonBounds.contains(e.getPoint())) {
+                leaveLevelSelection();
+            } else if (SwingUtilities.isLeftMouseButton(e)
+                    && levelSelectionPlayButtonBounds.contains(e.getPoint())
+                    && selectedCourtBackgroundAsset != null) {
+                enterTrainingCourt(selectedCourtBackgroundAsset);
+            }
+            return;
+        }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialogueSkipButtonBounds.contains(e.getPoint())) {
             closeDialogue();
@@ -1703,7 +1901,12 @@ public class PickleSmashCityMap extends JPanel
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialoguePlayButtonBounds.contains(e.getPoint())) {
             String backgroundAssetName = getTrainingCourtBackgroundAsset(activeDialogue);
-            if (backgroundAssetName != null) {
+            int levelRow = getLevelSelectionRow(activeDialogue);
+            if (backgroundAssetName != null && levelRow >= 0) {
+                selectedLevelRow = levelRow;
+                selectedCourtBackgroundAsset = backgroundAssetName;
+                enterLevelSelection();
+            } else if (backgroundAssetName != null) {
                 enterTrainingCourt(backgroundAssetName);
             } else {
                 closeDialogue();
@@ -1741,10 +1944,16 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseMoved(MouseEvent e) {
-        boolean hovered = backButtonBounds.contains(e.getPoint())
-                || dialoguePlayButtonBounds.contains(e.getPoint())
-                || dialogueNextButtonBounds.contains(e.getPoint())
-                || dialogueSkipButtonBounds.contains(e.getPoint());
+        boolean hovered;
+        if (currentScene == Scene.LEVEL_SELECT) {
+            hovered = levelSelectionCloseButtonBounds.contains(e.getPoint())
+                    || levelSelectionPlayButtonBounds.contains(e.getPoint());
+        } else {
+            hovered = backButtonBounds.contains(e.getPoint())
+                    || dialoguePlayButtonBounds.contains(e.getPoint())
+                    || dialogueNextButtonBounds.contains(e.getPoint())
+                    || dialogueSkipButtonBounds.contains(e.getPoint());
+        }
         if (hovered != backButtonHovered) {
             backButtonHovered = hovered;
             setCursor(hovered ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
