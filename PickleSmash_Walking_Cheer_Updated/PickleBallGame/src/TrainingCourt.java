@@ -239,8 +239,13 @@ final class TrainingCourt {
 
     void mousePressed(int x, int y, int button, int width, int height) {
         if (state == State.TUTORIAL) {
-            if (button == MouseEvent.BUTTON1 && getTutorialOkayBounds(width, height).contains(x, y)) {
-                advanceTutorial();
+            if (button == MouseEvent.BUTTON1) {
+                Rectangle backButton = getTutorialBackBounds(width, height);
+                if (backButton != null && backButton.contains(x, y)) {
+                    retreatTutorial();
+                } else if (getTutorialOkayBounds(width, height).contains(x, y)) {
+                    advanceTutorial();
+                }
             }
             return;
         }
@@ -333,9 +338,12 @@ final class TrainingCourt {
             return;
         }
         shotAnimationTime += dt;
-        if (shotAnimationTime >= shotAnimationDuration) {
+        if (shotConnected && shotAnimationTime >= shotAnimationDuration) {
             activeShot = Shot.NONE;
             shotConnected = false;
+        } else if (!shotConnected && shotAnimationTime >= shotAnimationDuration) {
+            statusMessage = activeShot == Shot.SMASH ? "SMASH READY" : "HIT READY";
+            statusTimer = 0.1;
         }
     }
 
@@ -551,6 +559,7 @@ final class TrainingCourt {
 
     private void drawTutorialOverlay(Graphics2D g, int width, int height) {
         Rectangle panel = getTutorialPanelBounds(width, height);
+        Rectangle backButton = getTutorialBackBounds(width, height);
         Rectangle okayButton = getTutorialOkayBounds(width, height);
         g.setColor(new Color(4, 12, 28, 205));
         g.fillRect(0, 0, width, height);
@@ -562,7 +571,7 @@ final class TrainingCourt {
         g.setColor(new Color(250, 204, 21));
         g.fillRect(panel.x + 18, panel.y + 18, Math.max(1, panel.width - 36), 4);
 
-        int stageScale = panel.width >= 520 ? 2 : 1;
+        int stageScale = panel.width >= 640 ? 3 : 2;
         PickleBallHomeScreen.PixelFont.draw(
             g, "STAGE " + (tutorialStage.ordinal() + 1) + " OF 3",
             panel.x + 24, panel.y + 34, 1, 1, new Color(250, 204, 21));
@@ -575,6 +584,11 @@ final class TrainingCourt {
         g.setColor(new Color(226, 232, 240));
         FontMetrics metrics = g.getFontMetrics();
         int textY = panel.y + 104;
+        if (tutorialStage == TutorialStage.MOVEMENT) {
+            textY = panel.y + 162;
+        } else if (tutorialStage == TutorialStage.ACTIONS) {
+            textY = panel.y + 200;
+        }
         int maxTextWidth = panel.width - 56;
         for (String instruction : tutorialStage.instructions) {
             textY = drawWrappedCenteredText(
@@ -582,13 +596,20 @@ final class TrainingCourt {
             textY += 8;
         }
 
+        if (backButton != null) {
+            drawTutorialButton(g, backButton, "BACK");
+        }
+        drawTutorialButton(g, okayButton, tutorialStage == TutorialStage.OBJECTIVE ? "OKAY" : "NEXT");
+    }
+
+    private void drawTutorialButton(Graphics2D g, Rectangle button, String label) {
         g.setColor(new Color(250, 204, 21));
-        g.fillRect(okayButton.x - 3, okayButton.y - 3, okayButton.width + 6, okayButton.height + 6);
+        g.fillRect(button.x - 3, button.y - 3, button.width + 6, button.height + 6);
         g.setColor(new Color(14, 165, 233));
-        g.fillRect(okayButton.x, okayButton.y, okayButton.width, okayButton.height);
+        g.fillRect(button.x, button.y, button.width, button.height);
         PickleBallHomeScreen.PixelFont.drawCentered(
-            g, "OKAY", okayButton.x + okayButton.width / 2, okayButton.y + (okayButton.height - 14) / 2,
-            2, 1, Color.WHITE);
+            g, label, button.x + button.width / 2,
+            button.y + (button.height - 21) / 2, 3, 1, Color.WHITE);
     }
 
     private int drawWrappedCenteredText(
@@ -621,10 +642,38 @@ final class TrainingCourt {
 
     private Rectangle getTutorialOkayBounds(int width, int height) {
         Rectangle panel = getTutorialPanelBounds(width, height);
-        int buttonWidth = Math.min(184, Math.max(1, panel.width - 48));
         int buttonHeight = Math.min(48, Math.max(1, panel.height / 7));
+        if (tutorialStage == TutorialStage.MOVEMENT) {
+            int buttonWidth = Math.min(184, Math.max(1, panel.width - 48));
+            return new Rectangle(
+                panel.x + (panel.width - buttonWidth) / 2,
+                panel.y + panel.height - buttonHeight - 22,
+                buttonWidth,
+                buttonHeight
+            );
+        }
+        int buttonGap = 16;
+        int buttonWidth = Math.min(184, Math.max(1, (panel.width - 64) / 2));
+        int rowWidth = buttonWidth * 2 + buttonGap;
         return new Rectangle(
-            panel.x + (panel.width - buttonWidth) / 2,
+            panel.x + (panel.width - rowWidth) / 2 + buttonWidth + buttonGap,
+            panel.y + panel.height - buttonHeight - 22,
+            buttonWidth,
+            buttonHeight
+        );
+    }
+
+    private Rectangle getTutorialBackBounds(int width, int height) {
+        if (tutorialStage == TutorialStage.MOVEMENT) {
+            return null;
+        }
+        Rectangle panel = getTutorialPanelBounds(width, height);
+        int buttonGap = 16;
+        int buttonWidth = Math.min(184, Math.max(1, (panel.width - 64) / 2));
+        int buttonHeight = Math.min(48, Math.max(1, panel.height / 7));
+        int rowWidth = buttonWidth * 2 + buttonGap;
+        return new Rectangle(
+            panel.x + (panel.width - rowWidth) / 2,
             panel.y + panel.height - buttonHeight - 22,
             buttonWidth,
             buttonHeight
@@ -638,6 +687,14 @@ final class TrainingCourt {
             tutorialStage = TutorialStage.OBJECTIVE;
         } else {
             state = State.ACTIVE;
+        }
+    }
+
+    private void retreatTutorial() {
+        if (tutorialStage == TutorialStage.OBJECTIVE) {
+            tutorialStage = TutorialStage.ACTIONS;
+        } else if (tutorialStage == TutorialStage.ACTIONS) {
+            tutorialStage = TutorialStage.MOVEMENT;
         }
     }
 

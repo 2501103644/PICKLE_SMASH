@@ -37,6 +37,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
+- `assets/Training opponent1.png` — blue opponent idle poses for the live rally and Training Court.
 - `assets/ui_elements.png` — original title/UI artwork sheet; the title is rendered as “PICKLE SMASH” in code.
 - `ANIMATION_UPDATES.md` — how the new animation system works and how to tune it.
 
@@ -90,8 +91,8 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
 - Settings: UP/DOWN to select, LEFT/RIGHT to adjust, click and drag volume sliders, or choose Male/Female. ESC or BACK returns Home.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
-- City map: WASD or arrow keys to walk; E or SPACE near a landmark to inspect it or an NPC to talk. NPC dialogue pages advance with NEXT (or E/SPACE); SKIP or ESC closes the conversation. Click PLAY in a coach's dialogue to open the level overlay with that level's three opponents; use PLAY MATCH to enter that level's court, or close with ESC or X. Coach Rey opens training directly. NPC auras mark talkable characters and highlight when you are close. Use the mouse wheel or +/- to zoom, M for full-map view. ESC returns to Home.
-- Training court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit and right-click to smash. Click BACK TO TOWN or press ESC to return to the map.
+- City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens a coach's level overlay; PLAY MATCH starts a court match, and Coach Rey opens training directly. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
+- Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit and right-click to smash; click BACK TO TOWN or press ESC to return to the map.
 
 ## Notes
 
