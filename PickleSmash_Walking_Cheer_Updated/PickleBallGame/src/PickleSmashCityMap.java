@@ -44,8 +44,9 @@ public class PickleSmashCityMap extends JPanel
     private BufferedImage worldBaseCache;
     private final TileMap tileMap = new TileMap();
     private final MapAssetRegistry mapAssets;
-    private BufferedImage levelSelectionTrophy;
+    private final BufferedImage[] levelSelectionTrophies = new BufferedImage[3];
     private final BufferedImage[][] levelSelectionCharacters = new BufferedImage[3][3];
+    private final BufferedImage[][] lockedLevelSelectionCharacters = new BufferedImage[3][3];
     private long mapLayoutModified = Long.MIN_VALUE;
     private long mapLayoutLength = -1;
     private long lastMapLayoutCheck;
@@ -293,7 +294,9 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void loadLevelSelectionAssets() {
-        levelSelectionTrophy = requireLevelSelectionImage("champion_trophy");
+        levelSelectionTrophies[0] = requireLevelSelectionImage("champion_trophy");
+        levelSelectionTrophies[1] = requireLevelSelectionImage("silver_trophy");
+        levelSelectionTrophies[2] = requireLevelSelectionImage("bronze_trophy");
         BufferedImage characterSheet = requireLevelSelectionImage("champion_characters_sheet");
         if (characterSheet.getWidth() < 960 || characterSheet.getHeight() < 768) {
             throw new IllegalStateException("Barangay champion character sheet must be at least 960x768 pixels.");
@@ -303,10 +306,30 @@ public class PickleSmashCityMap extends JPanel
             int sheetRow = levelSelectionCharacters.length - levelRow - 1;
             for (int character = 0; character < levelSelectionCharacters[levelRow].length; character++) {
                 int sourceX = 192 + character * 256;
-                levelSelectionCharacters[levelRow][character] =
-                        characterSheet.getSubimage(sourceX, sheetRow * 256, 256, 256);
+                BufferedImage opponent = characterSheet.getSubimage(
+                        sourceX, sheetRow * 256, 256, 256);
+                levelSelectionCharacters[levelRow][character] = opponent;
+                lockedLevelSelectionCharacters[levelRow][character] =
+                        createLockedOpponentSprite(opponent);
             }
         }
+    }
+
+    private BufferedImage createLockedOpponentSprite(BufferedImage source) {
+        BufferedImage locked = new BufferedImage(
+                source.getWidth(), source.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < source.getHeight(); y++) {
+            for (int x = 0; x < source.getWidth(); x++) {
+                int pixel = source.getRGB(x, y);
+                int alpha = (pixel >>> 24) * 210 / 255;
+                int red = (pixel >>> 16) & 0xFF;
+                int green = (pixel >>> 8) & 0xFF;
+                int blue = pixel & 0xFF;
+                int gray = ((red * 30 + green * 59 + blue * 11) / 100) * 55 / 100 + 45;
+                locked.setRGB(x, y, (alpha << 24) | (gray << 16) | (gray << 8) | gray);
+            }
+        }
+        return locked;
     }
 
     private BufferedImage requireLevelSelectionImage(String assetName) {
@@ -1543,24 +1566,30 @@ public class PickleSmashCityMap extends JPanel
                     PickleBallHomeScreen.Palette.TEXT_WHITE);
 
             if (activeDialogue.npc) {
-                dialoguePlayButtonBounds.setBounds(dx + dw - 90, dy + dh - 27, 76, 20);
+                int buttonHeight = 26;
+                int buttonGap = 10;
+                int buttonY = dy + dh - buttonHeight - 8;
+                int buttonsRight = dx + dw - 14;
+                dialoguePlayButtonBounds.setBounds(buttonsRight - 84, buttonY, 84, buttonHeight);
                 dialogueSkipButtonBounds.setBounds(
-                        dialoguePlayButtonBounds.x - 68, dialoguePlayButtonBounds.y, 60, 20);
+                        dialoguePlayButtonBounds.x - buttonGap - 70,
+                        buttonY, 70, buttonHeight);
                 dialogueNextButtonBounds.setBounds(
-                        dialogueSkipButtonBounds.x - 72, dialoguePlayButtonBounds.y, 64, 20);
+                        dialogueSkipButtonBounds.x - buttonGap - 76,
+                        buttonY, 76, buttonHeight);
                 String nextLabel = activeDialogue.dialoguePages != null
                         && dialoguePageIndex == activeDialogue.dialoguePages.length - 1
                         ? "DONE"
                         : "NEXT";
                 drawPixelButton(g, dialogueNextButtonBounds.x, dialogueNextButtonBounds.y,
                         dialogueNextButtonBounds.width, dialogueNextButtonBounds.height,
-                        nextLabel, false, 1);
+                        nextLabel, false, 2);
                 drawPixelButton(g, dialogueSkipButtonBounds.x, dialogueSkipButtonBounds.y,
                         dialogueSkipButtonBounds.width, dialogueSkipButtonBounds.height,
-                        "SKIP", false, 1);
+                        "SKIP", false, 2);
                 drawPixelButton(g, dialoguePlayButtonBounds.x, dialoguePlayButtonBounds.y,
                         dialoguePlayButtonBounds.width, dialoguePlayButtonBounds.height,
-                        "PLAY", true, 1);
+                        "PLAY", true, 2);
             } else {
                 dialoguePlayButtonBounds.setBounds(0, 0, 0, 0);
                 dialogueNextButtonBounds.setBounds(0, 0, 0, 0);
@@ -1575,43 +1604,53 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void drawLevelSelectionOverlay(Graphics2D g, int vw, int vh) {
-        double scale = Math.min((vw - 32.0) / 694.0, (vh - 32.0) / 658.0);
+        double scale = Math.min(1.0, Math.min((vw - 32.0) / 520.0, (vh - 32.0) / 430.0));
         scale = Math.max(0.1, scale);
-        int panelWidth = (int) Math.round(694 * scale);
-        int panelHeight = (int) Math.round(658 * scale);
+        int panelWidth = (int) Math.round(520 * scale);
+        int panelHeight = (int) Math.round(430 * scale);
         int panelX = (vw - panelWidth) / 2;
         int panelY = (vh - panelHeight) / 2;
 
-        g.setColor(new Color(0, 0, 0, 185));
+        g.setColor(new Color(0, 0, 0, 150));
         g.fillRect(0, 0, vw, vh);
 
         Graphics2D panel = (Graphics2D) g.create();
         panel.translate(panelX, panelY);
         panel.scale(scale, scale);
         enablePixelArtRendering(panel);
-        panel.setColor(new Color(255, 220, 87));
-        panel.fillRect(0, 0, 694, 658);
-        panel.setColor(new Color(63, 56, 23));
-        panel.fillRect(31, 20, 633, 621);
+        panel.setColor(new Color(15, 23, 42, 250));
+        panel.fillRect(0, 0, 520, 430);
+        panel.setColor(PickleBallHomeScreen.Palette.GOLD_TRIM);
+        panel.setStroke(new BasicStroke(2f));
+        panel.drawRect(1, 1, 517, 427);
+        panel.fillRect(24, 83, 472, 2);
 
-        panel.drawImage(levelSelectionTrophy, 294, 42, 106, 106, null);
-        drawLevelSelectionRow(
-                panel, getLevelSelectionTitle(selectedLevelRow), 240, 370, selectedLevelRow);
+        BufferedImage trophy = levelSelectionTrophies[selectedLevelRow];
+        int trophyHeight = 52;
+        int trophyWidth = Math.max(1,
+                (int) Math.round(trophyHeight * trophy.getWidth() / (double) trophy.getHeight()));
+        panel.drawImage(trophy, (520 - trophyWidth) / 2, 12, trophyWidth, trophyHeight, null);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                panel, getLevelSelectionTitle(selectedLevelRow).toUpperCase(),
+                260, 98, 2, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                panel, "CHALLENGE ORDER", 260, 119, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
+        drawLevelSelectionRow(panel, selectedLevelRow);
 
         levelSelectionCloseButtonBounds.setBounds(
-                panelX + (int) Math.round(632 * scale),
-                panelY + (int) Math.round(30 * scale),
-                (int) Math.round(26 * scale),
-                (int) Math.round(26 * scale));
-        drawPixelButton(panel, 632, 30, 26, 26, "X", false, 1);
+                panelX + (int) Math.round(480 * scale),
+                panelY + (int) Math.round(12 * scale),
+                (int) Math.round(28 * scale),
+                (int) Math.round(28 * scale));
+        drawPixelButton(panel, 480, 12, 28, 28, "X", false, 1);
         levelSelectionPlayButtonBounds.setBounds(
-                panelX + (int) Math.round(280 * scale),
-                panelY + (int) Math.round(535 * scale),
-                (int) Math.round(134 * scale),
-                (int) Math.round(30 * scale));
-        drawPixelButton(panel, 280, 535, 134, 30, "PLAY MATCH", true, 1);
+                panelX + (int) Math.round(184 * scale),
+                panelY + (int) Math.round(336 * scale),
+                (int) Math.round(152 * scale),
+                (int) Math.round(34 * scale));
+        drawPixelButton(panel, 184, 336, 152, 34, "PLAY MATCH", true, 1);
         PickleBallHomeScreen.PixelFont.drawCentered(
-                panel, "ESC / X TO CLOSE", 347, 615, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
+                panel, "ESC / X TO CLOSE", 260, 399, 1, 1, PickleBallHomeScreen.Palette.TEXT_MUTED);
         panel.dispose();
     }
 
@@ -1628,34 +1667,57 @@ public class PickleSmashCityMap extends JPanel
         }
     }
 
-    private void drawLevelSelectionRow(
-            Graphics2D g, String title, int titleY, int centerY, int levelRow) {
-        PickleBallHomeScreen.PixelFont.drawCentered(
-                g, title, 347, titleY, 2, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);
-
-        int[] centers = { 242, 347, 452 };
+    private void drawLevelSelectionRow(Graphics2D g, int levelRow) {
+        int[] centers = { 112, 260, 408 };
+        int centerY = 218;
+        int radius = 36;
         for (int character = 0; character < centers.length; character++) {
             int centerX = centers[character];
-            g.setColor(new Color(35, 31, 17));
-            g.fillOval(centerX - 40, centerY - 40, 80, 80);
-            g.drawImage(levelSelectionCharacters[levelRow][character],
-                    centerX - 36, centerY - 36, 72, 72, null);
-            g.setColor(Color.BLACK);
+            boolean locked = character > 0;
+            g.setColor(new Color(30, 41, 59));
+            g.fillOval(centerX - radius, centerY - radius, radius * 2, radius * 2);
+            BufferedImage opponent = locked
+                    ? lockedLevelSelectionCharacters[levelRow][character]
+                    : levelSelectionCharacters[levelRow][character];
+            g.drawImage(opponent, centerX - 29, centerY - 31, 58, 58, null);
+            g.setColor(locked
+                    ? new Color(100, 116, 139)
+                    : PickleBallHomeScreen.Palette.BALL_YELLOW);
             g.setStroke(new BasicStroke(3f));
-            g.drawOval(centerX - 40, centerY - 40, 80, 80);
+            g.drawOval(centerX - radius, centerY - radius, radius * 2, radius * 2);
+
+            if (locked) {
+                drawOpponentLock(g, centerX + 21, centerY + 21);
+            }
 
             if (character < centers.length - 1) {
-                drawLevelSelectionArrow(g, centerX + 42, centerY, centers[character + 1] - 44);
+                drawLevelSelectionArrow(g, centerX + radius + 8, centerY,
+                        centers[character + 1] - radius - 8);
             }
-        }
 
-        g.setColor(new Color(181, 92, 255));
+            String label = locked ? "LOCKED" : "OPPONENT 1";
+            Color labelColor = locked
+                    ? new Color(148, 163, 184)
+                    : PickleBallHomeScreen.Palette.BALL_YELLOW;
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, label, centerX, centerY + 53, 1, 1, labelColor);
+        }
+    }
+
+    private void drawOpponentLock(Graphics2D g, int centerX, int centerY) {
+        g.setColor(new Color(15, 23, 42, 240));
+        g.fillOval(centerX - 13, centerY - 13, 26, 26);
+        g.setColor(new Color(203, 213, 225));
         g.setStroke(new BasicStroke(2f));
-        g.drawRect(centers[2] - 42, centerY - 42, 84, 84);
+        g.drawArc(centerX - 5, centerY - 9, 10, 11, 0, 180);
+        g.fillRoundRect(centerX - 8, centerY - 3, 16, 13, 2, 2);
+        g.setColor(new Color(51, 65, 85));
+        g.fillOval(centerX - 1, centerY + 1, 3, 3);
+        g.fillRect(centerX, centerY + 3, 1, 4);
     }
 
     private void drawLevelSelectionArrow(Graphics2D g, int startX, int centerY, int endX) {
-        g.setColor(PickleBallHomeScreen.Palette.TEXT_WHITE);
+        g.setColor(new Color(148, 163, 184));
         g.setStroke(new BasicStroke(2f));
         g.drawLine(startX, centerY, endX - 5, centerY);
         g.drawLine(endX - 10, centerY - 5, endX - 5, centerY);
