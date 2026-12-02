@@ -16,11 +16,10 @@ This update keeps the project in its Home Screen / live-preview stage. The rally
 
 The animated crowd overlay has been removed. Spectators painted into the court background remain static.
 
-## Opponent idle animation
+## Opponent animations
 
-- The blue opponent uses the original idle pose from `spritesheet.png` on the home screen. The eight standing poses in the top row of `assets/Training opponent1.png` are used only in Training Court.
-- The poses include subtle stance and facing changes, the headband adjustment, and the relaxed pose; longer holds keep the cycle calm.
-- The checkerboard is removed from the sheet at load time, and only the idle row is used. Existing ready, movement, hit, AI, and collision behavior is unchanged.
+- The blue opponent uses the original idle pose from `spritesheet.png` on the home screen. Training Court uses the idle, walking, ready, and swing poses from `assets/gameplay_opponent.png`.
+- The sprite sheet's white background is removed and its four pose rows are sliced when the game loads. Training Court selects walking, ready, and swing animations from the opponent's movement and rally state; AI and collision behavior are unchanged.
 
 ## New assets
 
@@ -28,9 +27,9 @@ The animated crowd overlay has been removed. Spectators painted into the court b
 
 - `walk_red_0.png` through `walk_red_3.png`
 - `walk_blue_0.png` through `walk_blue_3.png`
-- `Training opponent1.png` — source sheet for the blue opponent's idle poses
+- `gameplay_opponent.png` — source sheet for the blue opponent's Training Court animations
 
-The walk frames are already cropped and saved as transparent PNGs. The opponent idle sheet is cleaned and sliced into transparent poses when the game loads. Keep the file names unchanged because `PickleBallHomeScreen.java` loads them by name.
+The walk frames are already cropped and saved as transparent PNGs. The opponent sheet is cleaned and sliced into transparent poses when the game loads. Keep the walk-frame file names unchanged because `PickleBallHomeScreen.java` loads them by name.
 
 ## Tuning the animation
 

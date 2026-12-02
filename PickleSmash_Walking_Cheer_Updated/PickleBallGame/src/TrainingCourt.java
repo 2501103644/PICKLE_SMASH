@@ -67,13 +67,16 @@ final class TrainingCourt {
     private static final double PLAYER_CONTACT_RADIUS = 38.0;
     private static final double SHOT_SPRITE_SCALE = 1.45;
     private static final double SHOT_FRAME_BOTTOM_PADDING = 0.17;
-    private static final double[] OPPONENT_IDLE_FRAME_DURATIONS = {0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.8, 1.15};
+    private static final double OPPONENT_SWING_DURATION = 0.54;
     private static final int TUTORIAL_PANEL_MAX_WIDTH = 780;
     private static final int TUTORIAL_PANEL_MAX_HEIGHT = 420;
 
     private BufferedImage background;
     private String backgroundAssetName;
     private final BufferedImage[] opponentIdleFrames;
+    private final BufferedImage[] opponentWalkFrames;
+    private final BufferedImage[] opponentReadyFrames;
+    private final BufferedImage[] opponentSwingFrames;
     private final BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
     private final BufferedImage[] normalHitFrames;
@@ -86,6 +89,9 @@ final class TrainingCourt {
     private double playerY;
     private double walkAnimationTime;
     private double opponentIdleAnimationTime;
+    private double opponentWalkAnimationTime;
+    private double opponentSwingAnimationTime;
+    private double opponentSwingTimer;
     private double opponentX;
     private double opponentY;
     private double ballX;
@@ -107,6 +113,7 @@ final class TrainingCourt {
     private boolean keyShift;
     private int playerDirection;
     private boolean moving;
+    private boolean opponentMoving;
 
     private static final int NORMAL_HIT_FIRST_FRAME = 1;
     private static final int NORMAL_HIT_FRAME_COUNT = 4;
@@ -114,7 +121,11 @@ final class TrainingCourt {
     private static final int SMASH_IMPACT_FRAME = 7;
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction) {
-        this.opponentIdleFrames = OpponentIdleSprites.load();
+        GameplayOpponentSprites opponentSprites = GameplayOpponentSprites.load();
+        this.opponentIdleFrames = opponentSprites.idleFrames;
+        this.opponentWalkFrames = opponentSprites.walkFrames;
+        this.opponentReadyFrames = opponentSprites.readyFrames;
+        this.opponentSwingFrames = opponentSprites.swingFrames;
         this.playerSprites = requirePlayerSprites(playerSprites);
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
         this.normalHitFrames = new BufferedImage[NORMAL_HIT_FRAME_COUNT];
@@ -142,6 +153,10 @@ final class TrainingCourt {
         playerDirection = 3;
         walkAnimationTime = 0;
         opponentIdleAnimationTime = 0;
+        opponentWalkAnimationTime = 0;
+        opponentSwingAnimationTime = 0;
+        opponentSwingTimer = 0;
+        opponentMoving = false;
         nextServeTimer = 0;
         statusTimer = 0;
         activeShot = Shot.NONE;
@@ -162,6 +177,10 @@ final class TrainingCourt {
         int courtWidth = Math.max(1, width);
         int courtHeight = Math.max(1, height);
         opponentIdleAnimationTime += dt;
+        if (opponentSwingTimer > 0) {
+            opponentSwingAnimationTime += dt;
+            opponentSwingTimer = Math.max(0, opponentSwingTimer - dt);
+        }
         statusTimer = Math.max(0, statusTimer - dt);
         updatePlayer(dt, courtWidth, courtHeight);
         updateOpponent(dt, courtWidth, courtHeight);
@@ -196,7 +215,7 @@ final class TrainingCourt {
             drawCharacter(g, playerSprite, playerX, shotBottom, shotWidth, shotHeight, false);
         }
 
-        BufferedImage opponentSprite = getCurrentOpponentIdleSprite();
+        BufferedImage opponentSprite = getCurrentOpponentSprite();
         int opponentHeight = getOpponentSpriteHeight(height);
         int opponentWidth = Math.max(1, (int) Math.round(
             opponentHeight * (double) opponentSprite.getWidth() / opponentSprite.getHeight()
@@ -293,8 +312,14 @@ final class TrainingCourt {
         }
         desiredX = clamp(desiredX, width * 0.56, width * 0.88);
         desiredY = clamp(desiredY, height * 0.63, height * 0.85);
-        opponentX = moveToward(opponentX, desiredX, 340.0 * dt);
-        opponentY = moveToward(opponentY, desiredY, 230.0 * dt);
+        double nextX = moveToward(opponentX, desiredX, 340.0 * dt);
+        double nextY = moveToward(opponentY, desiredY, 230.0 * dt);
+        opponentMoving = Math.hypot(nextX - opponentX, nextY - opponentY) > 0.5;
+        opponentX = nextX;
+        opponentY = nextY;
+        if (opponentMoving) {
+            opponentWalkAnimationTime += dt;
+        }
         updateOpponentBounds();
     }
 
@@ -376,6 +401,8 @@ final class TrainingCourt {
 
     private void returnBallToPlayer(int width, int height) {
         ballTarget = BallTarget.PLAYER;
+        opponentSwingAnimationTime = 0;
+        opponentSwingTimer = OPPONENT_SWING_DURATION;
         aimBallAt(getPlayerPaddleX(height), getPlayerPaddleY(height), OPPONENT_SHOT_SPEED);
     }
 
@@ -479,20 +506,27 @@ final class TrainingCourt {
         opponentCollisionBounds.setRect(opponentX - 15, opponentY - 8, 30, 16);
     }
 
-    private BufferedImage getCurrentOpponentIdleSprite() {
-        double cycleDuration = 0;
-        for (double duration : OPPONENT_IDLE_FRAME_DURATIONS) {
-            cycleDuration += duration;
+    private BufferedImage getCurrentOpponentSprite() {
+        if (opponentSwingTimer > 0) {
+            int frame = Math.min(
+                opponentSwingFrames.length - 1,
+                (int) (opponentSwingAnimationTime / (OPPONENT_SWING_DURATION / opponentSwingFrames.length))
+            );
+            return opponentSwingFrames[frame];
         }
 
-        double frameTime = opponentIdleAnimationTime % cycleDuration;
-        for (int i = 0; i < OPPONENT_IDLE_FRAME_DURATIONS.length; i++) {
-            if (frameTime < OPPONENT_IDLE_FRAME_DURATIONS[i]) {
-                return opponentIdleFrames[i];
-            }
-            frameTime -= OPPONENT_IDLE_FRAME_DURATIONS[i];
+        if (opponentMoving) {
+            int frame = (int) (opponentWalkAnimationTime / 0.14) % opponentWalkFrames.length;
+            return opponentWalkFrames[frame];
         }
-        return opponentIdleFrames[0];
+
+        if (ballTarget == BallTarget.PLAYER) {
+            int frame = (int) (opponentIdleAnimationTime / 0.28) % opponentReadyFrames.length;
+            return opponentReadyFrames[frame];
+        }
+
+        int frame = (int) (opponentIdleAnimationTime / 0.42) % opponentIdleFrames.length;
+        return opponentIdleFrames[frame];
     }
 
     private void clampPlayerToCourt(int width, int height) {

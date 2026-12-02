@@ -37,7 +37,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
-- `assets/Training opponent1.png` — blue opponent idle poses for the live rally and Training Court.
+- `assets/gameplay_opponent.png` — blue opponent idle, walking, ready, and swing poses for Training Court.
 - `assets/ui_elements.png` — original title/UI artwork sheet; the title is rendered as “PICKLE SMASH” in code.
 - `ANIMATION_UPDATES.md` — how the new animation system works and how to tune it.
 
