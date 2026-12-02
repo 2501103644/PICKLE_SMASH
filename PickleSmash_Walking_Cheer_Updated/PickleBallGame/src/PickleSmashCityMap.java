@@ -954,9 +954,9 @@ public class PickleSmashCityMap extends JPanel
         }
         return switch (landmark.portraitAssetKey) {
             case "npc_blue_headband" -> "Training court background image";
-            case "npc_pink_athlete" -> "barangaycourt";
-            case "npc_glasses_backpack" -> "citycourt";
-            case "npc_purple_cap" -> "provincialcourt";
+            case "npc_pink_athlete" -> "barangaymap";
+            case "npc_glasses_backpack" -> "citymap";
+            case "npc_purple_cap" -> "provincialmap";
             default -> null;
         };
     }
