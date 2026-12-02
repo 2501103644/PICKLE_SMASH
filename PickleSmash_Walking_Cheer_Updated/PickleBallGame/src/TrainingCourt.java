@@ -573,24 +573,32 @@ final class TrainingCourt {
         g.fillRect(panel.x + 18, panel.y + 18, Math.max(1, panel.width - 36), 4);
 
         int stageScale = panel.width >= 640 ? 3 : 2;
-        PickleBallHomeScreen.PixelFont.draw(
-            g, "STAGE " + (tutorialStage.ordinal() + 1) + " OF 3",
-            panel.x + 24, panel.y + 34, 1, 1, new Color(250, 204, 21));
         PickleBallHomeScreen.PixelFont.drawCentered(
-            g, tutorialStage.title, panel.x + panel.width / 2, panel.y + 56,
+            g, tutorialStage.title, panel.x + panel.width / 2, panel.y + 66,
             stageScale, 1, Color.WHITE);
 
-        int fontSize = Math.max(11, Math.min(18, panel.width / 42));
+        int fontSize = Math.max(14, Math.min(24, panel.width / 32));
         g.setFont(new Font("Monospaced", Font.BOLD, fontSize));
         g.setColor(new Color(226, 232, 240));
         FontMetrics metrics = g.getFontMetrics();
         int textY = panel.y + 104;
-        if (tutorialStage == TutorialStage.MOVEMENT) {
-            textY = panel.y + 162;
-        } else if (tutorialStage == TutorialStage.ACTIONS) {
-            textY = panel.y + 200;
-        }
         int maxTextWidth = panel.width - 56;
+        if (tutorialStage != TutorialStage.OBJECTIVE) {
+            int lineCount = 0;
+            for (String instruction : tutorialStage.instructions) {
+                lineCount += getWrappedLineCount(instruction, maxTextWidth, metrics);
+            }
+            int lineAdvance = metrics.getHeight() + 4;
+            int blockHeight = metrics.getAscent() + metrics.getDescent()
+                + Math.max(0, lineCount - 1) * lineAdvance
+                + Math.max(0, tutorialStage.instructions.length - 1) * 8;
+            int instructionAreaTop = panel.y + 110;
+            int instructionAreaBottom = okayButton.y - 20;
+            int instructionAreaHeight = Math.max(0, instructionAreaBottom - instructionAreaTop);
+            textY = instructionAreaTop
+                + Math.max(0, (instructionAreaHeight - blockHeight) / 2)
+                + metrics.getAscent();
+        }
         for (String instruction : tutorialStage.instructions) {
             textY = drawWrappedCenteredText(
                 g, instruction, panel.x + panel.width / 2, textY, maxTextWidth, metrics);
@@ -601,6 +609,31 @@ final class TrainingCourt {
             drawTutorialButton(g, backButton, "BACK");
         }
         drawTutorialButton(g, okayButton, tutorialStage == TutorialStage.OBJECTIVE ? "OKAY" : "NEXT");
+        String pageIndicator = (tutorialStage.ordinal() + 1) + " OF 3";
+        int indicatorWidth = PickleBallHomeScreen.PixelFont.getWidth(pageIndicator, 1, 1);
+        PickleBallHomeScreen.PixelFont.draw(
+            g, pageIndicator, panel.x + panel.width - indicatorWidth - 16,
+            panel.y + panel.height - 18, 1, 1, new Color(250, 204, 21));
+    }
+
+    private int getWrappedLineCount(String text, int maxWidth, FontMetrics metrics) {
+        int lineCount = 0;
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split("\\s+")) {
+            String candidate = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && metrics.stringWidth(candidate) > maxWidth) {
+                lineCount++;
+                line.setLength(0);
+            }
+            if (line.length() > 0) {
+                line.append(' ');
+            }
+            line.append(word);
+        }
+        if (line.length() > 0) {
+            lineCount++;
+        }
+        return lineCount;
     }
 
     private void drawTutorialButton(Graphics2D g, Rectangle button, String label) {
