@@ -1,7 +1,4 @@
-import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
@@ -54,7 +51,8 @@ final class TrainingCourt {
     private enum State {
         READY,
         TUTORIAL,
-        ACTIVE
+        ACTIVE,
+        PAUSED
     }
 
     private static final double PLAYER_LEFT_BOUND = 0.06;
@@ -82,6 +80,7 @@ final class TrainingCourt {
     private final BufferedImage[] normalHitFrames;
     private final Runnable exitAction;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
+    private final Rectangle[] pauseMenuButtons = new Rectangle[4];
 
     private State state = State.READY;
     private TutorialStage tutorialStage = TutorialStage.MOVEMENT;
@@ -114,6 +113,8 @@ final class TrainingCourt {
     private int playerDirection;
     private boolean moving;
     private boolean opponentMoving;
+    private boolean musicEnabled = true;
+    private int hoveredPauseMenuOption = -1;
 
     private static final int NORMAL_HIT_FIRST_FRAME = 1;
     private static final int NORMAL_HIT_FRAME_COUNT = 4;
@@ -226,7 +227,10 @@ final class TrainingCourt {
         if (state == State.TUTORIAL) {
             drawTutorialOverlay(g, width, height);
         } else {
-            drawHud(g, width);
+            drawHud(g, width, height);
+            if (state == State.PAUSED) {
+                drawPauseMenu(g, width, height);
+            }
         }
         g.dispose();
     }
@@ -234,7 +238,16 @@ final class TrainingCourt {
     void keyPressed(KeyEvent event) {
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_ESCAPE) {
-            exit();
+            if (state == State.ACTIVE) {
+                state = State.PAUSED;
+                hoveredPauseMenuOption = -1;
+                clearMovementKeys();
+            } else if (state == State.PAUSED) {
+                state = State.ACTIVE;
+                hoveredPauseMenuOption = -1;
+            } else {
+                exit();
+            }
             return;
         }
         if (state != State.ACTIVE) {
@@ -268,8 +281,16 @@ final class TrainingCourt {
             }
             return;
         }
+        if (state == State.PAUSED) {
+            if (button == MouseEvent.BUTTON1) {
+                handlePauseMenuClick(x, y, width, height);
+            }
+            return;
+        }
         if (button == MouseEvent.BUTTON1 && getExitButtonBounds(width).contains(x, y)) {
-            exit();
+            state = State.PAUSED;
+            hoveredPauseMenuOption = -1;
+            clearMovementKeys();
             return;
         }
         if (button == MouseEvent.BUTTON1) {
@@ -559,37 +580,207 @@ final class TrainingCourt {
             Math.max(1, spriteWidth * 2 / 3), 12);
     }
 
-    private void drawHud(Graphics2D g, int width) {
-        g.setColor(new Color(15, 23, 42, 225));
-        g.fillRoundRect(18, 18, 360, 82, 14, 14);
-        g.setColor(new Color(56, 189, 248));
-        g.setStroke(new BasicStroke(2f));
-        g.drawRoundRect(18, 18, 360, 82, 14, 14);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("SansSerif", Font.BOLD, 18));
-        g.drawString("TRAINING COURT", 34, 43);
-        g.setColor(new Color(203, 213, 225));
-        g.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        g.drawString("WASD / Arrows: Move   Shift: Jog", 34, 62);
-        g.drawString("Left Click: Hit   Right Click: Smash", 34, 81);
-        if (statusTimer > 0) {
-            g.setColor(new Color(253, 224, 71));
-            g.setFont(new Font("SansSerif", Font.BOLD, 14));
-            g.drawString(statusMessage, 220, 43);
-        }
+    private void drawHud(Graphics2D g, int width, int height) {
+        Rectangle header = new Rectangle(24, 22, 252, 60);
+        drawHudPanel(g, header);
+        g.setColor(PickleBallHomeScreen.Palette.RIVAL_CYAN);
+        g.fillRect(header.x + 8, header.y + 8, 4, header.height - 16);
+        PickleBallHomeScreen.PixelFont.draw(
+                g, "PICKLE SMASH", header.x + 22, header.y + 12, 2, 1,
+                PickleBallHomeScreen.Palette.BALL_YELLOW);
+        PickleBallHomeScreen.PixelFont.draw(
+                g, "COURT MATCH / LIVE PLAY", header.x + 22, header.y + 39, 1, 1,
+                PickleBallHomeScreen.Palette.TEXT_MUTED);
 
         Rectangle exitButton = getExitButtonBounds(width);
-        g.setColor(new Color(15, 23, 42, 230));
-        g.fillRoundRect(exitButton.x, exitButton.y, exitButton.width, exitButton.height, 12, 12);
-        g.setColor(new Color(250, 204, 21));
-        g.drawRoundRect(exitButton.x, exitButton.y, exitButton.width, exitButton.height, 12, 12);
-        g.setColor(Color.WHITE);
-        g.setFont(new Font("SansSerif", Font.BOLD, 14));
-        FontMetrics metrics = g.getFontMetrics();
-        String label = "BACK TO TOWN";
-        g.drawString(label, exitButton.x + (exitButton.width - metrics.stringWidth(label)) / 2,
-            exitButton.y + (exitButton.height + metrics.getAscent() - metrics.getDescent()) / 2);
-        g.dispose();
+        drawHudPanel(g, exitButton);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, "MENU", exitButton.x + exitButton.width / 2, exitButton.y + 10, 2, 1,
+                PickleBallHomeScreen.Palette.BALL_YELLOW);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, "ESC / PAUSE", exitButton.x + exitButton.width / 2, exitButton.y + 35, 1, 1,
+                PickleBallHomeScreen.Palette.TEXT_MUTED);
+
+        String rallyStatus = statusTimer > 0 ? statusMessage : "RALLY IN PLAY";
+        int statusWidth = PickleBallHomeScreen.PixelFont.getWidth(rallyStatus, 2, 1) + 38;
+        if (statusWidth <= width - 32) {
+            int statusX = (width - statusWidth) / 2;
+            int statusY = 30;
+            drawHudPanel(g, new Rectangle(statusX, statusY, statusWidth, 36));
+            Color statusColor = statusTimer > 0
+                    ? PickleBallHomeScreen.Palette.BALL_YELLOW
+                    : PickleBallHomeScreen.Palette.RIVAL_CYAN;
+            g.setColor(statusColor);
+            g.fillRect(statusX + 10, statusY + 14, 8, 8);
+            PickleBallHomeScreen.PixelFont.draw(
+                    g, rallyStatus, statusX + 26, statusY + 10, 2, 1,
+                    PickleBallHomeScreen.Palette.TEXT_WHITE);
+        }
+
+        int controlWidth = Math.min(920, Math.max(1, width - 48));
+        int controlHeight = 60;
+        int controlX = (width - controlWidth) / 2;
+        int controlY = Math.max(8, height - controlHeight - 22);
+        Rectangle controls = new Rectangle(controlX, controlY, controlWidth, controlHeight);
+        drawHudPanel(g, controls);
+        String[] controlNames = { "MOVE", "SPRINT", "HIT", "SMASH" };
+        String[] controlKeys = { "WASD / ARROWS", "SHIFT", "L-CLICK", "R-CLICK" };
+        int sectionWidth = controlWidth / controlNames.length;
+        for (int i = 0; i < controlNames.length; i++) {
+            int sectionX = controlX + i * sectionWidth;
+            if (i > 0) {
+                g.setColor(new Color(71, 85, 105));
+                g.drawLine(sectionX, controlY + 9, sectionX, controlY + controlHeight - 9);
+            }
+            int sectionCenter = sectionX + sectionWidth / 2;
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, controlNames[i], sectionCenter, controlY + 8, 1, 1,
+                    PickleBallHomeScreen.Palette.TEXT_MUTED);
+            int keyWidth = PickleBallHomeScreen.PixelFont.getWidth(controlKeys[i], 2, 1) + 16;
+            int keyX = sectionCenter - keyWidth / 2;
+            int keyY = controlY + 25;
+            drawHudPanel(g, new Rectangle(keyX, keyY, keyWidth, 26));
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, controlKeys[i], sectionCenter, keyY + 6, 2, 1,
+                    PickleBallHomeScreen.Palette.TEXT_WHITE);
+        }
+    }
+
+    private void drawPauseMenu(Graphics2D g, int width, int height) {
+        g.setColor(new Color(3, 10, 24, 205));
+        g.fillRect(0, 0, width, height);
+
+        double scale = Math.min(width / 320.0, height / 180.0);
+        int offsetX = (int) Math.round((width - 320 * scale) / 2.0);
+        int offsetY = (int) Math.round((height - 180 * scale) / 2.0);
+        Graphics2D menu = (Graphics2D) g.create();
+        menu.translate(offsetX, offsetY);
+        menu.scale(scale, scale);
+        menu.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        menu.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+        menu.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+
+        int panelX = 36;
+        int panelY = 17;
+        int panelWidth = 248;
+        int panelHeight = 146;
+        menu.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
+        menu.fillRect(panelX - 2, panelY - 2, panelWidth + 4, panelHeight + 4);
+        menu.setColor(PickleBallHomeScreen.Palette.MODAL_BG);
+        menu.fillRect(panelX, panelY, panelWidth, panelHeight);
+        menu.setColor(PickleBallHomeScreen.Palette.GOLD_TRIM);
+        menu.drawRect(panelX, panelY, panelWidth - 1, panelHeight - 1);
+        menu.fillRect(panelX + 12, panelY + 34, panelWidth - 24, 2);
+
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                menu, "MATCH MENU", 160, panelY + 5, 2, 1,
+                PickleBallHomeScreen.Palette.BALL_YELLOW);
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                menu, "MATCH PAUSED", 160, panelY + 22, 1, 1,
+                PickleBallHomeScreen.Palette.TEXT_MUTED);
+
+        String[] options = { "RESUME", "RESTART", "MUSIC: " + (musicEnabled ? "ON" : "OFF"), "EXIT MATCH" };
+        int buttonX = 68;
+        int buttonWidth = 184;
+        int buttonHeight = 16;
+        int firstY = panelY + 40;
+        int gap = 20;
+        for (int i = 0; i < options.length; i++) {
+            int buttonY = firstY + i * gap;
+            Rectangle virtualBounds = new Rectangle(buttonX, buttonY, buttonWidth, buttonHeight);
+            int screenX = offsetX + (int) Math.round(buttonX * scale);
+            int screenY = offsetY + (int) Math.round(buttonY * scale);
+            int screenWidth = (int) Math.round(buttonWidth * scale);
+            int screenHeight = (int) Math.round(buttonHeight * scale);
+            pauseMenuButtons[i] = new Rectangle(screenX, screenY, screenWidth, screenHeight);
+            drawPauseMenuButton(menu, virtualBounds, options[i], i == hoveredPauseMenuOption);
+        }
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                menu, "ESC: RESUME", 160, panelY + 136, 1, 1,
+                PickleBallHomeScreen.Palette.TEXT_MUTED);
+        menu.dispose();
+    }
+
+    private void drawPauseMenuButton(Graphics2D g, Rectangle button, String label, boolean hovered) {
+        Color outline = PickleBallHomeScreen.Palette.BTN_OUTLINE;
+        Color background = hovered
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_BG
+                : PickleBallHomeScreen.Palette.BTN_IDLE_BG;
+        g.setColor(outline);
+        g.fillRect(button.x - 1, button.y - 1, button.width + 2, button.height + 2);
+        g.setColor(background);
+        g.fillRect(button.x, button.y, button.width, button.height);
+        g.setColor(hovered
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_HI
+                : PickleBallHomeScreen.Palette.GOLD_TRIM);
+        g.fillRect(button.x, button.y, button.width, 1);
+        g.fillRect(button.x, button.y, 1, button.height);
+        g.setColor(hovered
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_SH
+                : PickleBallHomeScreen.Palette.BTN_IDLE_SH);
+        g.fillRect(button.x, button.y + button.height - 1, button.width, 1);
+        g.fillRect(button.x + button.width - 1, button.y, 1, button.height);
+        if (!hovered) {
+            g.setColor(PickleBallHomeScreen.Palette.BTN_IDLE_HI);
+            g.drawRect(button.x + 1, button.y + 1, button.width - 3, button.height - 3);
+        }
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, label, button.x + button.width / 2, button.y + 5, 1, 1,
+                hovered ? PickleBallHomeScreen.Palette.BTN_OUTLINE
+                        : PickleBallHomeScreen.Palette.TEXT_WHITE);
+    }
+
+    private void handlePauseMenuClick(int x, int y, int width, int height) {
+        for (int i = 0; i < pauseMenuButtons.length; i++) {
+            Rectangle button = pauseMenuButtons[i];
+            if (button == null || !button.contains(x, y)) {
+                continue;
+            }
+            switch (i) {
+                case 0 -> {
+                    state = State.ACTIVE;
+                    hoveredPauseMenuOption = -1;
+                }
+                case 1 -> restartMatch(width, height);
+                case 2 -> musicEnabled = !musicEnabled;
+                case 3 -> exit();
+                default -> throw new IllegalStateException("Unknown match-menu option: " + i);
+            }
+            return;
+        }
+    }
+
+    private void restartMatch(int width, int height) {
+        initialize(backgroundAssetName, width, height);
+        state = State.ACTIVE;
+        hoveredPauseMenuOption = -1;
+        statusMessage = "MATCH RESTARTED";
+        statusTimer = 1.2;
+    }
+
+    boolean mouseMoved(int x, int y) {
+        if (state != State.PAUSED) {
+            return false;
+        }
+        int nextHoveredOption = -1;
+        for (int i = 0; i < pauseMenuButtons.length; i++) {
+            Rectangle button = pauseMenuButtons[i];
+            if (button != null && button.contains(x, y)) {
+                nextHoveredOption = i;
+                break;
+            }
+        }
+        hoveredPauseMenuOption = nextHoveredOption;
+        return nextHoveredOption >= 0;
+    }
+
+    private void drawHudPanel(Graphics2D g, Rectangle bounds) {
+        g.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
+        g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+        g.setColor(PickleBallHomeScreen.Palette.MODAL_BG);
+        g.fillRect(bounds.x + 2, bounds.y + 2, bounds.width - 4, bounds.height - 4);
+        g.setColor(PickleBallHomeScreen.Palette.GOLD_TRIM);
+        g.drawRect(bounds.x + 2, bounds.y + 2, bounds.width - 5, bounds.height - 5);
     }
 
     private void drawTutorialOverlay(Graphics2D g, int width, int height) {
@@ -599,64 +790,50 @@ final class TrainingCourt {
         g.setColor(new Color(4, 12, 28, 205));
         g.fillRect(0, 0, width, height);
 
-        g.setColor(new Color(56, 189, 248));
-        g.fillRect(panel.x - 4, panel.y - 4, panel.width + 8, panel.height + 8);
-        g.setColor(new Color(10, 32, 65, 250));
+        g.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
+        g.fillRect(panel.x - 3, panel.y - 3, panel.width + 6, panel.height + 6);
+        g.setColor(PickleBallHomeScreen.Palette.MODAL_BG);
         g.fillRect(panel.x, panel.y, panel.width, panel.height);
-        g.setColor(new Color(250, 204, 21));
+        g.setColor(PickleBallHomeScreen.Palette.GOLD_TRIM);
+        g.drawRect(panel.x, panel.y, panel.width - 1, panel.height - 1);
         g.fillRect(panel.x + 18, panel.y + 18, Math.max(1, panel.width - 36), 4);
 
         int stageScale = panel.width >= 640 ? 3 : 2;
         PickleBallHomeScreen.PixelFont.drawCentered(
-            g, tutorialStage.title, panel.x + panel.width / 2, panel.y + 66,
-            stageScale, 1, Color.WHITE);
+                g, tutorialStage.title, panel.x + panel.width / 2, panel.y + 55,
+                stageScale, 1, PickleBallHomeScreen.Palette.BALL_YELLOW);
 
-        int fontSize = Math.max(14, Math.min(24, panel.width / 32));
-        g.setFont(new Font("Monospaced", Font.BOLD, fontSize));
-        g.setColor(new Color(226, 232, 240));
-        FontMetrics metrics = g.getFontMetrics();
-        int textY = panel.y + 104;
-        int maxTextWidth = panel.width - 56;
-        if (tutorialStage != TutorialStage.OBJECTIVE) {
-            int lineCount = 0;
-            for (String instruction : tutorialStage.instructions) {
-                lineCount += getWrappedLineCount(instruction, maxTextWidth, metrics);
-            }
-            int lineAdvance = metrics.getHeight() + 4;
-            int blockHeight = metrics.getAscent() + metrics.getDescent()
-                + Math.max(0, lineCount - 1) * lineAdvance
-                + Math.max(0, tutorialStage.instructions.length - 1) * 8;
-            int instructionAreaTop = panel.y + 110;
-            int instructionAreaBottom = okayButton.y - 20;
-            int instructionAreaHeight = Math.max(0, instructionAreaBottom - instructionAreaTop);
-            textY = instructionAreaTop
-                + Math.max(0, (instructionAreaHeight - blockHeight) / 2)
-                + metrics.getAscent();
-        }
+        int textScale = panel.width >= 640 ? 3 : 2;
+        int textY = panel.y + 118;
+        int maxTextWidth = panel.width - 80;
         for (String instruction : tutorialStage.instructions) {
-            textY = drawWrappedCenteredText(
-                g, instruction, panel.x + panel.width / 2, textY, maxTextWidth, metrics);
-            textY += 8;
+            textY = drawWrappedPixelText(
+                    g, instruction, panel.x + panel.width / 2, textY,
+                    maxTextWidth, textScale, PickleBallHomeScreen.Palette.TEXT_WHITE) + 10;
         }
 
         if (backButton != null) {
-            drawTutorialButton(g, backButton, "BACK");
+            drawTutorialButton(g, backButton, "BACK", false);
         }
-        drawTutorialButton(g, okayButton, tutorialStage == TutorialStage.OBJECTIVE ? "OKAY" : "NEXT");
+        drawTutorialButton(g, okayButton,
+                tutorialStage == TutorialStage.OBJECTIVE ? "OKAY" : "NEXT", true);
         String pageIndicator = (tutorialStage.ordinal() + 1) + " OF 3";
         int indicatorWidth = PickleBallHomeScreen.PixelFont.getWidth(pageIndicator, 1, 1);
         PickleBallHomeScreen.PixelFont.draw(
             g, pageIndicator, panel.x + panel.width - indicatorWidth - 16,
-            panel.y + panel.height - 18, 1, 1, new Color(250, 204, 21));
+            panel.y + panel.height - 18, 1, 1, PickleBallHomeScreen.Palette.BALL_YELLOW);
     }
 
-    private int getWrappedLineCount(String text, int maxWidth, FontMetrics metrics) {
-        int lineCount = 0;
+    private int drawWrappedPixelText(
+            Graphics2D g, String text, int centerX, int topY, int maxWidth, int scale, Color color) {
         StringBuilder line = new StringBuilder();
         for (String word : text.split("\\s+")) {
             String candidate = line.length() == 0 ? word : line + " " + word;
-            if (line.length() > 0 && metrics.stringWidth(candidate) > maxWidth) {
-                lineCount++;
+            if (line.length() > 0
+                    && PickleBallHomeScreen.PixelFont.getWidth(candidate, scale, 1) > maxWidth) {
+                PickleBallHomeScreen.PixelFont.drawCentered(
+                        g, line.toString(), centerX, topY, scale, 1, color);
+                topY += scale * 7 + 10;
                 line.setLength(0);
             }
             if (line.length() > 0) {
@@ -665,41 +842,35 @@ final class TrainingCourt {
             line.append(word);
         }
         if (line.length() > 0) {
-            lineCount++;
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, line.toString(), centerX, topY, scale, 1, color);
+            topY += scale * 7 + 10;
         }
-        return lineCount;
+        return topY;
     }
 
-    private void drawTutorialButton(Graphics2D g, Rectangle button, String label) {
-        g.setColor(new Color(250, 204, 21));
-        g.fillRect(button.x - 3, button.y - 3, button.width + 6, button.height + 6);
-        g.setColor(new Color(14, 165, 233));
+    private void drawTutorialButton(Graphics2D g, Rectangle button, String label, boolean selected) {
+        g.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
+        g.fillRect(button.x - 2, button.y - 2, button.width + 4, button.height + 4);
+        g.setColor(selected
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_BG
+                : PickleBallHomeScreen.Palette.BTN_IDLE_BG);
         g.fillRect(button.x, button.y, button.width, button.height);
+        g.setColor(selected
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_HI
+                : PickleBallHomeScreen.Palette.GOLD_TRIM);
+        g.fillRect(button.x, button.y, button.width, 2);
+        g.fillRect(button.x, button.y, 2, button.height);
+        g.setColor(selected
+                ? PickleBallHomeScreen.Palette.BTN_ACTIVE_SH
+                : PickleBallHomeScreen.Palette.BTN_IDLE_SH);
+        g.fillRect(button.x, button.y + button.height - 2, button.width, 2);
+        g.fillRect(button.x + button.width - 2, button.y, 2, button.height);
         PickleBallHomeScreen.PixelFont.drawCentered(
-            g, label, button.x + button.width / 2,
-            button.y + (button.height - 21) / 2, 3, 1, Color.WHITE);
-    }
-
-    private int drawWrappedCenteredText(
-            Graphics2D g, String text, int centerX, int baseline, int maxWidth, FontMetrics metrics) {
-        StringBuilder line = new StringBuilder();
-        for (String word : text.split("\\s+")) {
-            String candidate = line.length() == 0 ? word : line + " " + word;
-            if (line.length() > 0 && metrics.stringWidth(candidate) > maxWidth) {
-                g.drawString(line.toString(), centerX - metrics.stringWidth(line.toString()) / 2, baseline);
-                baseline += metrics.getHeight() + 4;
-                line.setLength(0);
-            }
-            if (line.length() > 0) {
-                line.append(' ');
-            }
-            line.append(word);
-        }
-        if (line.length() > 0) {
-            g.drawString(line.toString(), centerX - metrics.stringWidth(line.toString()) / 2, baseline);
-            baseline += metrics.getHeight() + 4;
-        }
-        return baseline;
+                g, label, button.x + button.width / 2,
+                button.y + (button.height - 21) / 2, 3, 1,
+                selected ? PickleBallHomeScreen.Palette.BTN_OUTLINE
+                        : PickleBallHomeScreen.Palette.TEXT_WHITE);
     }
 
     private Rectangle getTutorialPanelBounds(int width, int height) {
@@ -767,7 +938,8 @@ final class TrainingCourt {
     }
 
     private Rectangle getExitButtonBounds(int width) {
-        return new Rectangle(Math.max(12, width - 190), 24, 168, 42);
+        int buttonWidth = Math.min(154, Math.max(1, width - 32));
+        return new Rectangle(width - buttonWidth - 16, 22, buttonWidth, 54);
     }
 
     private void exit() {

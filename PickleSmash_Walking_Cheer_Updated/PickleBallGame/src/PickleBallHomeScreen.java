@@ -105,6 +105,7 @@ public class PickleBallHomeScreen extends JFrame {
     enum GameState {
         INTRO,
         LOADING,
+        USERNAME,
         GENDER,
         HOME,
         PLAYING,
@@ -962,6 +963,8 @@ public class PickleBallHomeScreen extends JFrame {
                 SETTINGS_PANEL_Y + SETTINGS_BACK_BUTTON_Y_OFFSET,
                 SETTINGS_BACK_BUTTON_WIDTH,
                 SETTINGS_BACK_BUTTON_HEIGHT);
+        private final Rectangle usernameInputHitbox = new Rectangle(70, 82, 180, 22);
+        private final Rectangle usernameContinueHitbox = new Rectangle(116, 112, 88, 20);
 
         private BufferedImage courtBackground;
         private BufferedImage tintedPreview;
@@ -972,6 +975,8 @@ public class PickleBallHomeScreen extends JFrame {
         private RallyPickleball rallyBall;
 
         private GameState currentState = GameState.INTRO;
+        private String playerUsername = "";
+        private boolean usernameContinueHovered;
         private Gender playerGender = Gender.MALE;
         private Gender hoveredGender;
         private int hoveredSettingsOption = -1;
@@ -1100,17 +1105,26 @@ public class PickleBallHomeScreen extends JFrame {
             }
             matchBanner = "";
             matchBannerTimer = 0;
-            currentState = GameState.MAP;
             PickleBallHomeScreen owner = (PickleBallHomeScreen) SwingUtilities.getWindowAncestor(this);
             PickleSmashCityMap cityMap = new PickleSmashCityMap();
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
-            cityMap.setPlayerProfileName(avatarMenu.getCurrent().name);
+            cityMap.setPlayerProfileName(playerUsername);
             cityMap.setExitAction(() -> {
                 cityMap.stop();
                 currentState = GameState.HOME;
                 owner.showHomeScreen();
             });
+            currentState = GameState.MAP;
             owner.showCityMap(cityMap);
+        }
+
+        private void continueFromUsername() {
+            String trimmedUsername = playerUsername.trim();
+            if (!trimmedUsername.isEmpty()) {
+                playerUsername = trimmedUsername;
+                currentState = GameState.GENDER;
+                usernameContinueHovered = false;
+            }
         }
 
         private void initInputListeners() {
@@ -1125,6 +1139,16 @@ public class PickleBallHomeScreen extends JFrame {
                         return;
                     }
                     if (currentState == GameState.LOADING) {
+                        return;
+                    }
+
+                    if (currentState == GameState.USERNAME) {
+                        if (code == KeyEvent.VK_BACK_SPACE && !playerUsername.isEmpty()) {
+                            playerUsername = playerUsername.substring(0, playerUsername.length() - 1);
+                        } else if (code == KeyEvent.VK_ENTER) {
+                            continueFromUsername();
+                        }
+                        repaint();
                         return;
                     }
 
@@ -1203,20 +1227,44 @@ public class PickleBallHomeScreen extends JFrame {
                         case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> executeSelectedAction();
                     }
                 }
+
+                @Override
+                public void keyTyped(KeyEvent e) {
+                    if (currentState != GameState.USERNAME || playerUsername.length() >= 16) {
+                        return;
+                    }
+                    char character = e.getKeyChar();
+                    if (character < 128
+                            && (Character.isLetterOrDigit(character)
+                                    || character == ' ' || character == '-' || character == '.')) {
+                        playerUsername += character;
+                        repaint();
+                    }
+                }
             });
 
             MouseAdapter mouseHandler = new MouseAdapter() {
                 @Override
                 public void mouseExited(MouseEvent e) {
-                    if (hoveredGender != null || hoveredSettingsOption >= 0) {
+                    if (hoveredGender != null || hoveredSettingsOption >= 0 || usernameContinueHovered) {
                         hoveredGender = null;
                         hoveredSettingsOption = -1;
+                        usernameContinueHovered = false;
                         repaint();
                     }
                 }
 
                 @Override
                 public void mouseMoved(MouseEvent e) {
+                    if (currentState == GameState.USERNAME) {
+                        int vx = e.getX() / SCALE;
+                        int vy = e.getY() / SCALE;
+                        boolean nextHovered = usernameContinueHitbox.contains(vx, vy);
+                        if (usernameContinueHovered != nextHovered) {
+                            usernameContinueHovered = nextHovered;
+                            repaint();
+                        }
+                    }
                     if (currentState == GameState.GENDER) {
                         int vx = e.getX() / SCALE;
                         int vy = e.getY() / SCALE;
@@ -1310,6 +1358,16 @@ public class PickleBallHomeScreen extends JFrame {
                         } else if (femaleGenderHitbox.contains(vx, vy)) {
                             playerGender = Gender.FEMALE;
                             currentState = GameState.HOME;
+                        }
+                        repaint();
+                        return;
+                    }
+
+                    if (currentState == GameState.USERNAME) {
+                        if (usernameContinueHitbox.contains(vx, vy)) {
+                            continueFromUsername();
+                        } else if (usernameInputHitbox.contains(vx, vy)) {
+                            requestFocusInWindow();
                         }
                         repaint();
                         return;
@@ -1449,8 +1507,9 @@ public class PickleBallHomeScreen extends JFrame {
             if (currentState == GameState.LOADING) {
                 loadingElapsed = Math.min(LOADING_DURATION_SECONDS, loadingElapsed + dt);
                 if (loadingElapsed >= LOADING_DURATION_SECONDS) {
-                    currentState = GameState.GENDER;
+                    currentState = GameState.USERNAME;
                     hoveredGender = null;
+                    usernameContinueHovered = false;
                 }
             }
             if (matchBannerTimer > 0) {
@@ -1522,6 +1581,7 @@ public class PickleBallHomeScreen extends JFrame {
             switch (currentState) {
                 case INTRO -> drawIntroOverlay(g2);
                 case LOADING -> drawLoadingOverlay(g2);
+                case USERNAME -> drawUsernameOverlay(g2);
                 case GENDER -> drawGenderOverlay(g2);
                 case HOME -> drawHomeMenu(g2);
                 case PLAYING -> {
@@ -1828,6 +1888,31 @@ public class PickleBallHomeScreen extends JFrame {
                     femaleGenderHitbox.height,
                     Gender.FEMALE.label,
                     hoveredGender == Gender.FEMALE);
+        }
+
+        private void drawUsernameOverlay(Graphics2D g) {
+            drawModalFrame(g, "CREATE YOUR USERNAME", "TYPE NAME  BKSP: DEL  ENTER: NEXT");
+            g.setColor(Palette.BTN_OUTLINE);
+            g.fillRect(usernameInputHitbox.x - 2, usernameInputHitbox.y - 2,
+                    usernameInputHitbox.width + 4, usernameInputHitbox.height + 4);
+            g.setColor(Palette.BTN_IDLE_BG);
+            g.fillRect(usernameInputHitbox.x, usernameInputHitbox.y,
+                    usernameInputHitbox.width, usernameInputHitbox.height);
+            g.setColor(Palette.GOLD_TRIM);
+            g.drawRect(usernameInputHitbox.x, usernameInputHitbox.y,
+                    usernameInputHitbox.width - 1, usernameInputHitbox.height - 1);
+            String displayName = playerUsername.isEmpty() ? "ENTER USERNAME" : playerUsername.toUpperCase();
+            PixelFont.drawCentered(
+                    g, displayName, VIRTUAL_WIDTH / 2, usernameInputHitbox.y + 7,
+                    1, 1, playerUsername.isEmpty() ? Palette.TEXT_MUTED : Palette.TEXT_WHITE);
+            drawBeveledButton(
+                    g,
+                    usernameContinueHitbox.x,
+                    usernameContinueHitbox.y,
+                    usernameContinueHitbox.width,
+                    usernameContinueHitbox.height,
+                    "CONTINUE",
+                    usernameContinueHovered);
         }
 
         private void drawSettingsOverlay(Graphics2D g) {

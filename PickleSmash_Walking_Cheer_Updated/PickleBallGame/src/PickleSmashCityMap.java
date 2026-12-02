@@ -528,6 +528,7 @@ public class PickleSmashCityMap extends JPanel
 
         addMapSpriteProp("training_building", 180, 58, 369, 171, 229);
         addBuildingCollision(292, 105, 150, 88, 52);
+        pinBanners.add(new PinBanner("TRAINING CAMPUS", 365, 85));
         landmarks.add(new Landmark(
                 "TRAINING CAMPUS", "TRAINING DISTRICT",
                 "The town's pickleball training campus.", 500, 268, 100));
@@ -577,6 +578,7 @@ public class PickleSmashCityMap extends JPanel
         addMapSpriteProp("office_tower", 1710, 378, 104, 170, 548);
         addBuildingCollision(1375, 423, 250, 104, 66);
         addBuildingCollision(1731, 465, 57, 57, 30);
+        pinBanners.add(new PinBanner("CITY SPORTS COMPLEX", 1505, 368));
         landmarks.add(new Landmark(
                 "CITY SPORTS COMPLEX", "CITY LEVEL",
                 "The modern sports district, connected to the rest of town by paved streets.", 1640, 572, 112));
@@ -902,15 +904,17 @@ public class PickleSmashCityMap extends JPanel
         int left = px - spriteWidth / 2;
         int top = py - spriteHeight;
         g.drawImage(sprite, left, top, spriteWidth, spriteHeight, null);
+        drawNpcNameTag(g, playerProfileName, px, top - 16, 1);
     }
 
     // ------------------------------------------------------------------------
     // 8. PIXEL-STYLE LOCATION PIN BANNERS
     // ------------------------------------------------------------------------
     private void drawPinBanner(Graphics2D g, PinBanner pin) {
-        int textW = PickleBallHomeScreen.PixelFont.getWidth(pin.label, 1, 1);
-        int boxW = textW + 38;
-        int boxH = 26;
+        int textScale = 2;
+        int textW = PickleBallHomeScreen.PixelFont.getWidth(pin.label, textScale, 1);
+        int boxW = textW + 48;
+        int boxH = 38;
         int bx = (int) (pin.x - boxW / 2.0);
         int by = (int) (pin.y - boxH / 2.0);
 
@@ -919,11 +923,11 @@ public class PickleSmashCityMap extends JPanel
         drawPixelPanel(g, bx, by, boxW, boxH);
 
         g.setColor(PickleBallHomeScreen.Palette.BTN_OUTLINE);
-        g.fillRect(bx + 8, by + 8, 10, 10);
+        g.fillRect(bx + 9, by + 9, 16, 16);
         g.setColor(PickleBallHomeScreen.Palette.BALL_YELLOW);
-        g.fillRect(bx + 10, by + 10, 6, 6);
+        g.fillRect(bx + 12, by + 12, 10, 10);
         PickleBallHomeScreen.PixelFont.draw(
-                g, pin.label, bx + 24, by + 9, 1, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);
+                g, pin.label, bx + 32, by + 10, textScale, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);
     }
 
     // ------------------------------------------------------------------------
@@ -1972,6 +1976,13 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseMoved(MouseEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            boolean menuButtonHovered = trainingCourt.mouseMoved(e.getX(), e.getY());
+            setCursor(menuButtonHovered ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                    : Cursor.getDefaultCursor());
+            repaint();
+            return;
+        }
         boolean hovered;
         if (currentScene == Scene.LEVEL_SELECT) {
             hovered = levelSelectionCloseButtonBounds.contains(e.getPoint())
