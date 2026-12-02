@@ -11,6 +11,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - Four-frame walking animations play only while a player is moving.
 - Paddle swing animation plays only after a confirmed ball-and-paddle contact.
 - Ball flight steers toward the receiver's current paddle position.
+- Training Court follows singles pickleball scoring and rally rules: diagonal serves, the two-bounce rule, kitchen volley restrictions, side-out scoring to 11 by 2, and a visible score/server/fault/game-over HUD. The ball arcs between paddle hits, shows a ground shadow, and visibly bounces on court landings.
 - Pixel clouds move independently across the sky.
 - The background spectators, buildings, court markings, and net stay still.
 - Avatar presets tint the red player's jersey, including its walking frames.
@@ -30,10 +31,11 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/court_background.png` — city pickleball court background.
-- `assets/barangaycourt.png`, `assets/citycourt.png`, and `assets/provincialcourt.png` — court backgrounds selected by Coach Crizy, Coach Jay, and Coach Z when starting a game from their NPC dialogue.
+- `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — court backgrounds used by Coach Crizy, Coach Jay, and Coach Z, respectively.
 - `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
-- `assets/ball.png` — animated ball flight and impact frames on the Training Court.
+- `assets/gameplay_ball_animation.png` — supplied eight-frame flight animation and impact effect for the Training Court ball.
+- `assets/player_serve.png` and `assets/opponent_serve.png` — six-frame red and blue serving animations.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
@@ -92,7 +94,14 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 - Settings: UP/DOWN to select, LEFT/RIGHT to adjust, click and drag volume sliders, or choose Male/Female. ESC or BACK returns Home.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
 - City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens a coach's level overlay; PLAY MATCH starts a court match, and Coach Rey opens training directly. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
-- Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click to hit and right-click to smash; click BACK TO TOWN or press ESC to return to the map.
+- Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click from behind the baseline to serve, then left-click to hit; right-click to smash. The serve and return must each bounce before volleying. Click BACK TO TOWN or press ESC to return to the map.
+
+## Training Court rule assumptions
+
+- The current 2D court uses approximate court, service-lane, and kitchen boundaries mapped to its background artwork.
+- Serves use a simplified underhand launch; drop serves and full 3D ball physics are not modeled.
+- Ball flight uses a 2D arc with a height-based net check and animated court bounces; kitchen and player-net contact use approximate positions mapped to the background.
+- The default target is 11 points, win by 2. `TrainingCourt` also accepts a target score in its constructor for alternate game lengths.
 
 ## Notes
 

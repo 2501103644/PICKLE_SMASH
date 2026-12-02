@@ -21,6 +21,13 @@ The animated crowd overlay has been removed. Spectators painted into the court b
 - The blue opponent uses the original idle pose from `spritesheet.png` on the home screen. Training Court uses the idle, walking, ready, and swing poses from `assets/gameplay_opponent.png`.
 - The sprite sheet's white background is removed and its four pose rows are sliced when the game loads. Training Court selects walking, ready, and swing animations from the opponent's movement and rally state; AI and collision behavior are unchanged.
 
+## Gameplay ball
+
+- Training Court displays the supplied ball sprite during play, animating its eight flight frames while the rally is active and using a flight frame while waiting to serve.
+- The ball visibly arcs between hits, casts a shadow that stays on the court, and bounces on each landing; the sheet's star frame marks paddle, court, and net impacts.
+- Player and opponent serves play their matching six-frame red and blue serving animations before the ball launches. Their sheet backgrounds are removed when the frames load.
+- Singles rules now govern Training Court rallies, including serve and return bounces, legal service courts, kitchen volleys, faults, and side-out scoring. The simplified 2D ball movement still does not model true 3D height or drop-serve mechanics.
+
 ## New assets
 
 `assets/` now contains:
@@ -28,6 +35,8 @@ The animated crowd overlay has been removed. Spectators painted into the court b
 - `walk_red_0.png` through `walk_red_3.png`
 - `walk_blue_0.png` through `walk_blue_3.png`
 - `gameplay_opponent.png` — source sheet for the blue opponent's Training Court animations
+- `gameplay_ball_animation.png` — eight flight frames and an impact effect for the Training Court ball
+- `player_serve.png` and `opponent_serve.png` — six-frame red and blue serve animations
 
 The walk frames are already cropped and saved as transparent PNGs. The opponent sheet is cleaned and sliced into transparent poses when the game loads. Keep the walk-frame file names unchanged because `PickleBallHomeScreen.java` loads them by name.
 
