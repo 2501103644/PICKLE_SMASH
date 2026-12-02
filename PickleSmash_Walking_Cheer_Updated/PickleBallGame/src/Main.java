@@ -13,7 +13,7 @@ public final class Main {
             }
         });
     }
-
+    
     private static void launchGame() {
         PickleBallHomeScreen game = new PickleBallHomeScreen();
         game.setVisible(true);
