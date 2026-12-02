@@ -1,7 +1,5 @@
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
@@ -37,15 +35,15 @@ final class TrainingCourt {
     }
 
     private enum FaultReason {
-        SERVE_FAULT("Serve was out or landed in the kitchen."),
-        FOOT_FAULT("Serve from behind the baseline on the correct serving side."),
-        OUT("Ball landed out."),
-        EARLY_VOLLEY("Let the serve and return bounce first."),
-        DOUBLE_BOUNCE("Second bounce before the ball was returned."),
-        KITCHEN_VOLLEY("Volleying in the kitchen is a fault."),
-        KITCHEN_MOMENTUM("Volley momentum carried into the kitchen."),
-        NET_TOUCH("Touched the net while the ball was live."),
-        NET_HIT("Ball clipped the net.");
+        SERVE_FAULT("SERVICE FAULT: wrong box or kitchen."),
+        FOOT_FAULT("SERVICE FOOT FAULT."),
+        OUT("OUT."),
+        EARLY_VOLLEY("TWO-BOUNCE FAULT."),
+        DOUBLE_BOUNCE("DOUBLE BOUNCE."),
+        KITCHEN_VOLLEY("KITCHEN FAULT."),
+        KITCHEN_MOMENTUM("KITCHEN FAULT: momentum."),
+        NET_TOUCH("NET TOUCH FAULT."),
+        NET_HIT("NET FAULT.");
 
         private final String message;
 
@@ -65,12 +63,12 @@ final class TrainingCourt {
         ACTIONS(
             "GAME ACTIONS",
             "Left click serves and returns the ball.",
-            "Right click smashes after both required bounces."
+            "Right click smashes after the ball bounces."
         ),
         OBJECTIVE(
             "GAME OBJECTIVE",
             "Serve diagonally beyond the kitchen from behind the baseline.",
-            "The serve and return must each bounce before volleying.",
+            "Let the serve and return bounce before volleying.",
             "Only the server scores. First to 11, win by 2."
         );
 
@@ -97,7 +95,6 @@ final class TrainingCourt {
     }
 
     private static final int DEFAULT_TARGET_SCORE = 11;
-    private static final int REQUIRED_BOUNCES = 2;
     private static final double COURT_LEFT = 0.06;
     private static final double COURT_RIGHT = 0.94;
     private static final double COURT_TOP = 0.63;
@@ -115,10 +112,9 @@ final class TrainingCourt {
     private static final double BALL_LANDING_RADIUS = 12.0;
     private static final double BALL_GRAVITY = 1500.0;
     private static final double BALL_BOUNCE_HEIGHT_RATIO = 0.035;
-    private static final double BALL_FLIGHT_ARC_DISTANCE_RATIO = 0.11;
-    private static final double BALL_FLIGHT_ARC_MIN = 28.0;
-    private static final double BALL_FLIGHT_ARC_MAX = 84.0;
-    private static final double BALL_IMPACT_FLASH_DURATION = 0.16;
+    private static final double BALL_FLIGHT_ARC_DISTANCE_RATIO = 0.17;
+    private static final double BALL_FLIGHT_ARC_MIN = 44.0;
+    private static final double BALL_FLIGHT_ARC_MAX = 140.0;
     private static final double PLAYER_BOUNCE_WINDOW = 0.9;
     private static final double OPPONENT_RETURN_DELAY = 0.38;
     private static final double FAULT_PAUSE_DURATION = 1.6;
@@ -127,6 +123,7 @@ final class TrainingCourt {
     private static final double NORMAL_SHOT_SPEED = 290.0;
     private static final double SMASH_SHOT_SPEED = 460.0;
     private static final double OPPONENT_SHOT_SPEED = 260.0;
+    private static final double OPPONENT_SMASH_DURATION = 0.66;
     private static final double PLAYER_CONTACT_RADIUS = 38.0;
     private static final double SERVE_ANIMATION_DURATION = 0.66;
     private static final double SHOT_SPRITE_SCALE = 1.45;
@@ -143,13 +140,11 @@ final class TrainingCourt {
     private final BufferedImage[] opponentSwingFrames;
     private final BufferedImage[] playerServeFrames;
     private final BufferedImage[] opponentServeFrames;
-    private final BufferedImage ballIdleSprite;
-    private final BufferedImage[] ballFlightFrames;
-    private final BufferedImage ballImpactSprite;
     private final BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
     private final BufferedImage[] normalHitFrames;
     private final Runnable exitAction;
+    private final PickleSmash replacementMatch;
     private final int targetScore;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
     private final Rectangle[] pauseMenuButtons = new Rectangle[4];
@@ -164,14 +159,12 @@ final class TrainingCourt {
     private double opponentSwingAnimationTime;
     private double opponentSwingTimer;
     private double serveAnimationTime;
-    private double ballAnimationTime;
     private double ballHeight;
     private double ballVerticalVelocity;
     private double ballFlightElapsed;
     private double ballFlightDuration;
     private double ballFlightArcHeight;
     private double ballFlightStartHeight;
-    private double ballImpactTimer;
     private double rallyStateTimer;
     private double playerVolleyMomentumTimer;
     private double opponentVolleyMomentumTimer;
@@ -191,9 +184,11 @@ final class TrainingCourt {
     private Side serveAnimationSide;
     private Side server = Side.PLAYER;
     private Side lastHitter = Side.PLAYER;
+    private Shot opponentActiveShot = Shot.NONE;
     private int playerScore;
     private int opponentScore;
-    private int rallyBounces;
+    private int bouncesSinceServe;
+    private int bouncesOnCurrentSide;
     private double serveTargetX;
     private double serveTargetY;
     private Shot activeShot = Shot.NONE;
@@ -230,10 +225,6 @@ final class TrainingCourt {
         this.opponentSwingFrames = opponentSprites.swingFrames;
         this.playerServeFrames = GameplayServeSprites.load("player_serve");
         this.opponentServeFrames = GameplayServeSprites.load("opponent_serve");
-        GameplayBallSprites ballSprites = GameplayBallSprites.load();
-        this.ballIdleSprite = ballSprites.idleFrame;
-        this.ballFlightFrames = ballSprites.flightFrames;
-        this.ballImpactSprite = ballSprites.impactFrame;
         this.playerSprites = requirePlayerSprites(playerSprites);
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
         this.normalHitFrames = new BufferedImage[NORMAL_HIT_FRAME_COUNT];
@@ -242,6 +233,7 @@ final class TrainingCourt {
             throw new IllegalArgumentException("An exit action is required.");
         }
         this.exitAction = exitAction;
+        this.replacementMatch = new PickleSmash(true, exitAction);
     }
 
     void initialize(String backgroundAssetName, int width, int height) {
@@ -264,7 +256,8 @@ final class TrainingCourt {
         lastHitter = Side.PLAYER;
         rallyState = RallyState.WAITING_FOR_SERVE;
         faultReason = null;
-        rallyBounces = 0;
+        bouncesSinceServe = 0;
+        bouncesOnCurrentSide = 0;
         playerDirection = 3;
         walkAnimationTime = 0;
         opponentIdleAnimationTime = 0;
@@ -274,14 +267,13 @@ final class TrainingCourt {
         serveAnimationTime = 0;
         serveAnimationSide = null;
         opponentMoving = false;
-        ballAnimationTime = 0;
+        opponentActiveShot = Shot.NONE;
         ballHeight = 0;
         ballVerticalVelocity = 0;
         ballFlightElapsed = 0;
         ballFlightDuration = 0;
         ballFlightArcHeight = 0;
         ballFlightStartHeight = 0;
-        ballImpactTimer = 0;
         rallyStateTimer = 0;
         playerVolleyMomentumTimer = 0;
         opponentVolleyMomentumTimer = 0;
@@ -297,44 +289,19 @@ final class TrainingCourt {
         statusMessage = "YOUR SERVE: " + getServingSideName();
         statusTimer = 2.0;
         state = State.TUTORIAL;
+        replacementMatch.startEmbeddedMatch();
     }
 
     void update(double dt, int width, int height) {
-        if (state != State.ACTIVE || rallyState == RallyState.GAME_OVER) {
-            return;
-        }
-
-        int courtWidth = Math.max(1, width);
-        int courtHeight = Math.max(1, height);
-        opponentIdleAnimationTime += dt;
-        if (serveAnimationSide != null) {
-            serveAnimationTime = Math.min(SERVE_ANIMATION_DURATION, serveAnimationTime + dt);
-        }
-        if (opponentSwingTimer > 0) {
-            opponentSwingAnimationTime += dt;
-            opponentSwingTimer = Math.max(0, opponentSwingTimer - dt);
-        }
-        ballAnimationTime += dt;
-        updateBallBounce(dt);
-        ballImpactTimer = Math.max(0, ballImpactTimer - dt);
-        playerVolleyMomentumTimer = Math.max(0, playerVolleyMomentumTimer - dt);
-        opponentVolleyMomentumTimer = Math.max(0, opponentVolleyMomentumTimer - dt);
-        statusTimer = Math.max(0, statusTimer - dt);
-        updatePlayer(dt, courtWidth, courtHeight);
-        if (rallyState == RallyState.WAITING_FOR_SERVE && server == Side.PLAYER) {
-            ballX = getPlayerPaddleX(courtHeight);
-            ballY = getPlayerPaddleY(courtHeight);
-        }
-        if (rallyState == RallyState.FAULT_PAUSE || rallyState == RallyState.GAME_OVER) {
-            updateRally(dt, courtWidth, courtHeight);
-            return;
-        }
-        updateOpponent(dt, courtWidth, courtHeight);
-        updateRally(dt, courtWidth, courtHeight);
-        updateShotAnimation(dt);
+        if (state != State.ACTIVE) return;
+        replacementMatch.update(dt);
     }
 
     void render(Graphics2D graphics, int width, int height) {
+        if (state != State.TUTORIAL) {
+            replacementMatch.renderEmbedded(graphics, width, height);
+            return;
+        }
         Graphics2D g = (Graphics2D) graphics.create();
         g.setColor(new Color(10, 20, 42));
         g.fillRect(0, 0, width, height);
@@ -371,24 +338,6 @@ final class TrainingCourt {
         }
         drawCharacter(g, opponentSprite, opponentX, opponentY, opponentWidth, opponentHeight, false);
 
-        if (serveAnimationSide == null) {
-            BufferedImage ballSprite = getCurrentBallSprite();
-            int ballSpriteHeight = getBallSpriteHeight(height);
-            int ballWidth = getSpriteWidth(ballSprite, ballSpriteHeight);
-            drawBallShadow(g, ballX, ballY, ballWidth, this.ballHeight);
-            if (ballImpactTimer > 0) {
-                drawBallImpact(g, ballX, ballY - this.ballHeight, ballWidth, ballImpactTimer);
-            }
-            g.drawImage(
-                ballSprite,
-                (int) Math.round(ballX - ballWidth * 0.5),
-                (int) Math.round(ballY - this.ballHeight - ballSpriteHeight * 0.5),
-                ballWidth,
-                ballSpriteHeight,
-                null
-            );
-        }
-
         if (state == State.TUTORIAL) {
             drawTutorialOverlay(g, width, height);
         } else {
@@ -403,6 +352,10 @@ final class TrainingCourt {
     }
 
     void keyPressed(KeyEvent event) {
+        if (state != State.TUTORIAL) {
+            replacementMatch.keyPressed(event);
+            return;
+        }
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_ESCAPE) {
             if (state == State.ACTIVE) {
@@ -428,6 +381,10 @@ final class TrainingCourt {
     }
 
     void keyReleased(KeyEvent event) {
+        if (state != State.TUTORIAL) {
+            replacementMatch.keyReleased(event);
+            return;
+        }
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP) keyUp = false;
         if (code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN) keyDown = false;
@@ -437,6 +394,10 @@ final class TrainingCourt {
     }
 
     void mousePressed(int x, int y, int button, int width, int height) {
+        if (state != State.TUTORIAL) {
+            replacementMatch.handleMousePressed(x, y, button, width, height);
+            return;
+        }
         if (state == State.TUTORIAL) {
             if (button == MouseEvent.BUTTON1) {
                 Rectangle backButton = getTutorialBackBounds(width, height);
@@ -479,6 +440,8 @@ final class TrainingCourt {
         double moveY = (keyDown ? 1 : 0) - (keyUp ? 1 : 0);
         moving = moveX != 0 || moveY != 0;
         if (!moving) {
+            updatePlayerLunge(dt, width, height);
+            clampPlayerToCourt(width, height);
             checkPlayerContactFaults(width, height);
             return;
         }
@@ -494,9 +457,29 @@ final class TrainingCourt {
             playerX = nextX;
             playerY = nextY;
         }
+        updatePlayerLunge(dt, width, height);
         clampPlayerToCourt(width, height);
         walkAnimationTime += dt * (keyShift ? 1.5 : 1.0);
         checkPlayerContactFaults(width, height);
+    }
+
+    private void updatePlayerLunge(double dt, int width, int height) {
+        if (activeShot == Shot.NONE || shotConnected
+                || (ballTarget != BallTarget.PLAYER && !isPlayerBounceWaitState())) {
+            return;
+        }
+        double paddleOffsetX = getPlayerPaddleX(height) - playerX;
+        double targetX = ballX - paddleOffsetX;
+        double targetY = ballY + getPlayerSpriteHeight(height) * 0.54;
+        double lungeX = moveToward(playerX, targetX, 420.0 * dt);
+        double lungeY = moveToward(playerY, targetY, 300.0 * dt);
+        if (bouncesOnCurrentSide == 0) {
+            lungeX = Math.min(lungeX, width * PLAYER_KITCHEN_LINE - 1.0);
+        }
+        if (!getPlayerCollisionBounds(lungeX, lungeY).intersects(opponentCollisionBounds)) {
+            playerX = lungeX;
+            playerY = lungeY;
+        }
     }
 
     private void updateOpponent(double dt, int width, int height) {
@@ -504,7 +487,8 @@ final class TrainingCourt {
             opponentMoving = false;
             return;
         }
-        if (isBounceWaitState()) {
+        boolean opponentWaitingForBounce = isOpponentBounceWaitState();
+        if (isBounceWaitState() && !opponentWaitingForBounce) {
             opponentMoving = false;
             return;
         }
@@ -513,10 +497,16 @@ final class TrainingCourt {
         if (ballTarget == BallTarget.OPPONENT) {
             desiredX = ballX + ballVelocityX * 0.10;
             desiredY = ballY + ballVelocityY * 0.10 + getOpponentSpriteHeight(height) * 0.52;
+        } else if (opponentWaitingForBounce) {
+            BufferedImage sprite = opponentIdleFrames[0];
+            double paddleOffsetX = getOpponentSpriteHeight(height)
+                    * (double) sprite.getWidth() / sprite.getHeight() * 0.20;
+            desiredX = ballX + paddleOffsetX;
+            desiredY = ballY + getOpponentSpriteHeight(height) * 0.54;
         }
         double opponentHalfWidth = getOpponentSpriteWidth(height) * 0.5;
         desiredX = clamp(desiredX, width * NET_LINE + opponentHalfWidth, width * 0.88);
-        desiredY = clamp(desiredY, height * 0.63, height * 0.85);
+        desiredY = clamp(desiredY, height * COURT_TOP, height * COURT_BOTTOM);
         double nextX = moveToward(opponentX, desiredX, 340.0 * dt);
         double nextY = moveToward(opponentY, desiredY, 230.0 * dt);
         opponentMoving = Math.hypot(nextX - opponentX, nextY - opponentY) > 0.5;
@@ -559,18 +549,24 @@ final class TrainingCourt {
         }
 
         if (isBounceWaitState()) {
-            rallyStateTimer -= dt;
-            if ((rallyState == RallyState.RECEIVER_BOUNCE_WAIT && server == Side.PLAYER)
-                    || (rallyState == RallyState.SERVER_BOUNCE_WAIT && server == Side.OPPONENT)
-                    || rallyState == RallyState.OPPONENT_BOUNCE_WAIT) {
-                if (rallyStateTimer <= 0) {
+            rallyStateTimer = Math.max(0, rallyStateTimer - dt);
+            if (ballHeight == 0 && ballVerticalVelocity == 0) {
+                bouncesSinceServe++;
+                bouncesOnCurrentSide++;
+                registerFault(getBounceWaitSide(), FaultReason.DOUBLE_BOUNCE);
+                return;
+            }
+            if (isOpponentBounceWaitState()) {
+                if (rallyStateTimer <= 0 && isOpponentWithinBallContact(height)) {
                     returnOpponentBall(width, height);
                 }
             } else if (activeShot != Shot.NONE
                     && shotAnimationTime >= getShotImpactTime(activeShot)) {
-                connectPlayerShot(width, height);
-            } else if (rallyStateTimer <= 0) {
-                registerFault(Side.PLAYER, FaultReason.DOUBLE_BOUNCE);
+                if (isPlayerWithinBallContact(height)) {
+                    connectPlayerShot(width, height);
+                } else {
+                    missPlayerShot();
+                }
             }
             return;
         }
@@ -581,7 +577,9 @@ final class TrainingCourt {
 
         double targetX;
         double targetY;
-        if (rallyState == RallyState.SERVE_FLIGHT) {
+        if (rallyState == RallyState.SERVE_FLIGHT
+                || rallyState == RallyState.RECEIVER_RETURN_FLIGHT
+                || rallyState == RallyState.OPEN_RALLY) {
             targetX = serveTargetX;
             targetY = serveTargetY;
         } else if (ballTarget == BallTarget.PLAYER) {
@@ -600,7 +598,8 @@ final class TrainingCourt {
         double nextY = ballY + ballVelocityY * dt;
         double stepDistance = distance(ballX, ballY, nextX, nextY);
         boolean landingFlight = rallyState == RallyState.SERVE_FLIGHT
-            || rallyState == RallyState.RECEIVER_RETURN_FLIGHT;
+            || rallyState == RallyState.RECEIVER_RETURN_FLIGHT
+            || rallyState == RallyState.OPEN_RALLY;
         boolean reachedLandingTarget = landingFlight && previousTargetDistance <= stepDistance;
         if (reachedLandingTarget) {
             ballX = targetX;
@@ -632,50 +631,34 @@ final class TrainingCourt {
         }
 
         double targetDistance = distance(ballX, ballY, targetX, targetY);
-        if (ballTarget == BallTarget.PLAYER
-                && rallyBounces < REQUIRED_BOUNCES
-                && activeShot != Shot.NONE
-                && shotAnimationTime >= getShotImpactTime(activeShot)
-                && targetDistance <= PLAYER_CONTACT_RADIUS) {
-            registerFault(Side.PLAYER, FaultReason.EARLY_VOLLEY);
+        if (targetDistance <= BALL_LANDING_RADIUS) {
+            ballX = targetX;
+            ballY = targetY;
+            handleBallLanding(ballTarget == BallTarget.PLAYER ? Side.PLAYER : Side.OPPONENT, width, height);
             return;
         }
 
-        if (rallyState == RallyState.SERVE_FLIGHT
-                && targetDistance <= BALL_LANDING_RADIUS) {
-            ballX = targetX;
-            ballY = targetY;
-            handleBallLanding(ballTarget == BallTarget.PLAYER ? Side.PLAYER : Side.OPPONENT, width, height);
-        } else if (rallyState == RallyState.RECEIVER_RETURN_FLIGHT
-                && targetDistance <= BALL_LANDING_RADIUS) {
-            ballX = targetX;
-            ballY = targetY;
-            handleBallLanding(ballTarget == BallTarget.PLAYER ? Side.PLAYER : Side.OPPONENT, width, height);
-        } else if (rallyState == RallyState.OPEN_RALLY
-                && ballTarget == BallTarget.PLAYER
+        if (ballTarget == BallTarget.PLAYER
                 && activeShot != Shot.NONE
-                && shotAnimationTime >= getShotImpactTime(activeShot)
-                && targetDistance <= PLAYER_CONTACT_RADIUS) {
-            if (isPlayerInKitchen(width)) {
-                registerFault(Side.PLAYER, FaultReason.KITCHEN_VOLLEY);
-            } else {
-                playerVolleyMomentumTimer = VOLLEY_MOMENTUM_WINDOW;
+                && shotAnimationTime >= getShotImpactTime(activeShot)) {
+            if (isPlayerWithinBallContact(height)) {
                 connectPlayerShot(width, height);
+            } else {
+                missPlayerShot();
             }
-        } else if (rallyState == RallyState.OPEN_RALLY
-                && ballTarget == BallTarget.PLAYER
-                && targetDistance <= BALL_LANDING_RADIUS) {
-            handleBallLanding(Side.PLAYER, width, height);
         } else if (rallyState == RallyState.OPEN_RALLY
                 && ballTarget == BallTarget.OPPONENT
-                && targetDistance <= PLAYER_CONTACT_RADIUS) {
-            if (isOpponentInKitchen(width)) {
-                registerFault(Side.OPPONENT, FaultReason.KITCHEN_VOLLEY);
-            } else {
-                opponentVolleyMomentumTimer = VOLLEY_MOMENTUM_WINDOW;
-                returnOpponentBall(width, height);
-            }
+                && bouncesSinceServe >= 2
+                && isOpponentWithinBallContact(height)) {
+            returnOpponentBall(width, height);
         }
+    }
+
+    private void missPlayerShot() {
+        activeShot = Shot.NONE;
+        shotConnected = false;
+        statusMessage = "MOVE CLOSER TO THE BALL";
+        statusTimer = 0.8;
     }
 
     private void updateShotAnimation(double dt) {
@@ -710,12 +693,16 @@ final class TrainingCourt {
             return;
         }
 
-        boolean playerMaySwing = isPlayerBounceWaitState()
-            || (rallyState == RallyState.OPEN_RALLY && ballTarget == BallTarget.PLAYER)
-            || (ballTarget == BallTarget.PLAYER
+        boolean incomingPlayerFlight = ballTarget == BallTarget.PLAYER
                 && (rallyState == RallyState.SERVE_FLIGHT
-                    || rallyState == RallyState.RECEIVER_RETURN_FLIGHT));
-        if (!playerMaySwing) {
+                    || rallyState == RallyState.RECEIVER_RETURN_FLIGHT
+                    || rallyState == RallyState.OPEN_RALLY);
+        if (!isPlayerBounceWaitState() && !incomingPlayerFlight) {
+            return;
+        }
+        if (!isPlayerWithinShotAssist(height)) {
+            statusMessage = "MOVE CLOSER TO THE BALL";
+            statusTimer = 0.8;
             return;
         }
         activeShot = shot;
@@ -724,11 +711,15 @@ final class TrainingCourt {
         shotAnimationDuration = shot == Shot.SMASH ? 0.9 : 0.42;
         statusMessage = shot == Shot.SMASH ? "POWER SMASH!" : "PADDLE HIT";
         statusTimer = 0.9;
+        connectPlayerShot(width, height);
+        if (shotConnected) {
+            shotAnimationTime = 0;
+        }
     }
 
     private void connectPlayerShot(int width, int height) {
-        boolean volley = ballTarget == BallTarget.PLAYER;
-        if (volley && rallyBounces < REQUIRED_BOUNCES) {
+        boolean volley = bouncesOnCurrentSide == 0;
+        if (volley && bouncesSinceServe < 2) {
             registerFault(Side.PLAYER, FaultReason.EARLY_VOLLEY);
             return;
         }
@@ -741,16 +732,20 @@ final class TrainingCourt {
         shotAnimationTime = getShotImpactTime(activeShot);
         ballTarget = BallTarget.OPPONENT;
         lastHitter = Side.PLAYER;
-        ballImpactTimer = BALL_IMPACT_FLASH_DURATION;
+        bouncesOnCurrentSide = 0;
+        if (volley) {
+            playerVolleyMomentumTimer = VOLLEY_MOMENTUM_WINDOW;
+        }
         if (rallyState == RallyState.RECEIVER_BOUNCE_WAIT) {
             rallyState = RallyState.RECEIVER_RETURN_FLIGHT;
         } else {
             rallyState = RallyState.OPEN_RALLY;
         }
+        setRallyLandingTarget(Side.OPPONENT, width, height);
         boolean poweredShot = activeShot == Shot.SMASH;
         aimBallAt(
-            getOpponentPaddleX(height),
-            getOpponentPaddleY(height),
+            serveTargetX,
+            serveTargetY,
             poweredShot ? SMASH_SHOT_SPEED : NORMAL_SHOT_SPEED
         );
         statusMessage = poweredShot ? "SMASH!" : "NICE HIT!";
@@ -758,23 +753,71 @@ final class TrainingCourt {
     }
 
     private void returnOpponentBall(int width, int height) {
-        boolean fromReceiverBounce = rallyState == RallyState.RECEIVER_BOUNCE_WAIT;
-        boolean fromOpenRallyVolley = rallyState == RallyState.OPEN_RALLY;
-        if (fromOpenRallyVolley && isOpponentInKitchen(width)) {
+        boolean volley = bouncesOnCurrentSide == 0;
+        if (volley && bouncesSinceServe < 2) {
+            registerFault(Side.OPPONENT, FaultReason.EARLY_VOLLEY);
+            return;
+        }
+        if (volley && isOpponentInKitchen(width)) {
             registerFault(Side.OPPONENT, FaultReason.KITCHEN_VOLLEY);
             return;
         }
-        if (fromOpenRallyVolley) {
-            opponentVolleyMomentumTimer = VOLLEY_MOMENTUM_WINDOW;
-        }
 
+        boolean fromReceiverBounce = rallyState == RallyState.RECEIVER_BOUNCE_WAIT;
         ballTarget = BallTarget.PLAYER;
         rallyState = fromReceiverBounce ? RallyState.RECEIVER_RETURN_FLIGHT : RallyState.OPEN_RALLY;
         lastHitter = Side.OPPONENT;
+        bouncesOnCurrentSide = 0;
+        if (volley) {
+            opponentVolleyMomentumTimer = VOLLEY_MOMENTUM_WINDOW;
+        }
+        boolean poweredShot = rallyState == RallyState.OPEN_RALLY
+                && bouncesSinceServe >= 2
+                && ballHeight >= height * 0.01;
+        opponentActiveShot = poweredShot ? Shot.SMASH : Shot.HIT;
         opponentSwingAnimationTime = 0;
-        opponentSwingTimer = OPPONENT_SWING_DURATION;
-        ballImpactTimer = BALL_IMPACT_FLASH_DURATION;
-        aimBallAt(getPlayerPaddleX(height), getPlayerPaddleY(height), OPPONENT_SHOT_SPEED);
+        opponentSwingTimer = poweredShot ? OPPONENT_SMASH_DURATION : OPPONENT_SWING_DURATION;
+        setRallyLandingTarget(Side.PLAYER, width, height);
+        aimBallAt(
+            serveTargetX,
+            serveTargetY,
+            poweredShot ? SMASH_SHOT_SPEED : OPPONENT_SHOT_SPEED
+        );
+    }
+
+    private void setRallyLandingTarget(Side targetSide, int width, int height) {
+        if (targetSide == Side.PLAYER) {
+            serveTargetX = clamp(getPlayerPaddleX(height), width * 0.10, width * 0.44);
+            serveTargetY = clamp(
+                    getPlayerPaddleY(height),
+                    height * COURT_TOP + BALL_LANDING_RADIUS,
+                    height * COURT_BOTTOM - BALL_LANDING_RADIUS);
+        } else {
+            serveTargetX = clamp(width * 0.74, width * 0.56, width * 0.88);
+            serveTargetY = clamp(
+                    getOpponentPaddleY(height),
+                    height * COURT_TOP + BALL_LANDING_RADIUS,
+                    height * COURT_BOTTOM - BALL_LANDING_RADIUS);
+        }
+    }
+
+    private boolean isPlayerWithinBallContact(int height) {
+        return distance(ballX, ballY, getPlayerPaddleX(height), getPlayerPaddleY(height))
+                <= getBallContactRadius(height);
+    }
+
+    private boolean isOpponentWithinBallContact(int height) {
+        return distance(ballX, ballY, getOpponentPaddleX(height), getOpponentPaddleY(height))
+                <= getBallContactRadius(height);
+    }
+
+    private boolean isPlayerWithinShotAssist(int height) {
+        double reach = Math.max(getBallContactRadius(height) * 1.8, height * 0.085);
+        return distance(ballX, ballY, getPlayerPaddleX(height), getPlayerPaddleY(height)) <= reach;
+    }
+
+    private double getBallContactRadius(int height) {
+        return Math.max(PLAYER_CONTACT_RADIUS, height * 0.05);
     }
 
     private void startServe(Side servingSide, int width, int height) {
@@ -786,7 +829,8 @@ final class TrainingCourt {
             return;
         }
 
-        rallyBounces = 0;
+        bouncesSinceServe = 0;
+        bouncesOnCurrentSide = 0;
         rallyState = RallyState.SERVE_FLIGHT;
         lastHitter = servingSide;
         if (servingSide == Side.PLAYER) {
@@ -802,7 +846,6 @@ final class TrainingCourt {
             serveTargetX = width * 0.28;
             serveTargetY = getServeTargetY(servingSide, height);
         }
-        ballImpactTimer = BALL_IMPACT_FLASH_DURATION;
         aimBallAt(serveTargetX, serveTargetY, OPPONENT_SHOT_SPEED);
         statusMessage = servingSide == Side.PLAYER ? "UNDERHAND SERVE" : "OPPONENT SERVES";
         statusTimer = 1.0;
@@ -812,7 +855,6 @@ final class TrainingCourt {
         serveAnimationSide = servingSide;
         serveAnimationTime = 0;
         rallyStateTimer = 0;
-        ballImpactTimer = 0;
     }
 
     private void handleBallLanding(Side landingSide, int width, int height) {
@@ -835,24 +877,28 @@ final class TrainingCourt {
         ballFlightStartHeight = 0;
         ballHeight = 0;
         ballVerticalVelocity = Math.sqrt(2.0 * BALL_GRAVITY * height * BALL_BOUNCE_HEIGHT_RATIO);
-        ballImpactTimer = BALL_IMPACT_FLASH_DURATION;
-        rallyBounces++;
+        if (bouncesOnCurrentSide > 0) {
+            bouncesSinceServe++;
+            bouncesOnCurrentSide++;
+            registerFault(landingSide, FaultReason.DOUBLE_BOUNCE);
+            return;
+        }
+        bouncesSinceServe++;
+        bouncesOnCurrentSide++;
         if (rallyState == RallyState.SERVE_FLIGHT) {
             rallyState = RallyState.RECEIVER_BOUNCE_WAIT;
             rallyStateTimer = getReceiverSide() == Side.PLAYER
                 ? PLAYER_BOUNCE_WINDOW : OPPONENT_RETURN_DELAY;
-            statusMessage = "SERVE BOUNCE 1/2";
+            statusMessage = "SERVE BOUNCE";
         } else if (rallyState == RallyState.RECEIVER_RETURN_FLIGHT) {
             rallyState = RallyState.SERVER_BOUNCE_WAIT;
             rallyStateTimer = server == Side.PLAYER
                 ? PLAYER_BOUNCE_WINDOW : OPPONENT_RETURN_DELAY;
-            statusMessage = "RETURN BOUNCE 2/2";
+            statusMessage = "RETURN BOUNCE";
         } else if (landingSide == Side.PLAYER) {
             rallyState = RallyState.PLAYER_BOUNCE_WAIT;
             rallyStateTimer = PLAYER_BOUNCE_WINDOW;
-            statusMessage = rallyBounces < REQUIRED_BOUNCES
-                ? "LET THE RETURN BOUNCE"
-                : "BALL BOUNCED — HIT NOW";
+            statusMessage = "BALL BOUNCED — HIT NOW";
         } else {
             rallyState = RallyState.OPPONENT_BOUNCE_WAIT;
             rallyStateTimer = OPPONENT_RETURN_DELAY;
@@ -866,7 +912,8 @@ final class TrainingCourt {
         serveAnimationTime = 0;
         activeShot = Shot.NONE;
         shotConnected = false;
-        rallyBounces = 0;
+        bouncesSinceServe = 0;
+        bouncesOnCurrentSide = 0;
         rallyState = RallyState.WAITING_FOR_SERVE;
         positionServersForServe(width, height);
         rallyStateTimer = server == Side.OPPONENT ? OPPONENT_RETURN_DELAY : 0;
@@ -881,17 +928,16 @@ final class TrainingCourt {
             return;
         }
         faultReason = reason;
-        boolean sideOut = faultingSide == server;
-        if (sideOut) {
+        if (faultingSide == server) {
             server = getOtherSide(server);
-            statusMessage = "FAULT: " + reason.message + " SERVICE TO " + getSideName(server) + ".";
+            statusMessage = reason.message + " SIDE OUT — NO POINT. " + getSideName(server) + " SERVES.";
         } else {
             if (server == Side.PLAYER) {
                 playerScore++;
             } else {
                 opponentScore++;
             }
-            statusMessage = "FAULT: " + reason.message + " POINT TO " + getSideName(server) + ".";
+            statusMessage = reason.message + " POINT TO " + getSideName(server) + ".";
         }
         ballTarget = null;
         serveAnimationSide = null;
@@ -908,7 +954,6 @@ final class TrainingCourt {
         ballFlightDuration = 0;
         ballFlightArcHeight = 0;
         ballFlightStartHeight = 0;
-        ballImpactTimer = reason == FaultReason.NET_HIT ? BALL_IMPACT_FLASH_DURATION : 0;
         rallyStateTimer = FAULT_PAUSE_DURATION;
         rallyState = hasWinner() ? RallyState.GAME_OVER : RallyState.FAULT_PAUSE;
         statusTimer = FAULT_PAUSE_DURATION;
@@ -992,6 +1037,22 @@ final class TrainingCourt {
             || (rallyState == RallyState.SERVER_BOUNCE_WAIT && server == Side.PLAYER);
     }
 
+    private boolean isOpponentBounceWaitState() {
+        return rallyState == RallyState.OPPONENT_BOUNCE_WAIT
+            || (rallyState == RallyState.RECEIVER_BOUNCE_WAIT && server == Side.PLAYER)
+            || (rallyState == RallyState.SERVER_BOUNCE_WAIT && server == Side.OPPONENT);
+    }
+
+    private Side getBounceWaitSide() {
+        if (rallyState == RallyState.RECEIVER_BOUNCE_WAIT) {
+            return getReceiverSide();
+        }
+        if (rallyState == RallyState.SERVER_BOUNCE_WAIT) {
+            return server;
+        }
+        return rallyState == RallyState.PLAYER_BOUNCE_WAIT ? Side.PLAYER : Side.OPPONENT;
+    }
+
     private boolean isRallyLive() {
         return rallyState != RallyState.WAITING_FOR_SERVE
             && rallyState != RallyState.FAULT_PAUSE
@@ -1045,7 +1106,7 @@ final class TrainingCourt {
     }
 
     private String getServingSideName() {
-        return getScore(server) % 2 == 0 ? "RIGHT" : "LEFT";
+        return getScore(server) % 2 == 0 ? "RIGHT / EVEN" : "LEFT / ODD";
     }
 
     private String getSideName(Side side) {
@@ -1163,10 +1224,6 @@ final class TrainingCourt {
         ));
     }
 
-    private int getBallSpriteHeight(int height) {
-        return Math.max(18, Math.min(34, (int) Math.round(height * 0.04)));
-    }
-
     private double getPlayerPaddleX(int height) {
         double offset = getPlayerSpriteWidth(getPlayerSpriteHeight(height)) * 0.23;
         return playerX + (playerDirection == 2 ? -offset : offset);
@@ -1199,11 +1256,17 @@ final class TrainingCourt {
             return opponentServeFrames[frame];
         }
         if (opponentSwingTimer > 0) {
+            BufferedImage[] frames = opponentActiveShot == Shot.SMASH
+                ? opponentServeFrames
+                : opponentSwingFrames;
+            double duration = opponentActiveShot == Shot.SMASH
+                ? OPPONENT_SMASH_DURATION
+                : OPPONENT_SWING_DURATION;
             int frame = Math.min(
-                opponentSwingFrames.length - 1,
-                (int) (opponentSwingAnimationTime / (OPPONENT_SWING_DURATION / opponentSwingFrames.length))
+                frames.length - 1,
+                (int) (opponentSwingAnimationTime / (duration / frames.length))
             );
-            return opponentSwingFrames[frame];
+            return frames[frame];
         }
 
         if (opponentMoving) {
@@ -1218,14 +1281,6 @@ final class TrainingCourt {
 
         int frame = (int) (opponentIdleAnimationTime / 0.42) % opponentIdleFrames.length;
         return opponentIdleFrames[frame];
-    }
-
-    private BufferedImage getCurrentBallSprite() {
-        if (ballTarget == null && ballVerticalVelocity == 0) {
-            return ballIdleSprite;
-        }
-        int frame = (int) (ballAnimationTime / 0.08) % ballFlightFrames.length;
-        return ballFlightFrames[frame];
     }
 
     private void clampPlayerToCourt(int width, int height) {
@@ -1258,39 +1313,6 @@ final class TrainingCourt {
             Math.max(1, spriteWidth * 2 / 3), 12);
     }
 
-    private void drawBallShadow(Graphics2D g, double x, double y, int ballWidth, double elevation) {
-        double shadowScale = clamp(0.35 + elevation / 180.0, 0.35, 1.0);
-        int alpha = (int) Math.round(100 * shadowScale);
-        int shadowWidth = Math.max(8, (int) Math.round(ballWidth * 0.9 * shadowScale));
-        int shadowHeight = Math.max(4, (int) Math.round(ballWidth * 0.26 * shadowScale));
-        g.setColor(new Color(15, 23, 42, alpha));
-        g.fillOval(
-            (int) Math.round(x - shadowWidth * 0.5),
-            (int) Math.round(y - shadowHeight * 0.5),
-            shadowWidth,
-            shadowHeight
-        );
-    }
-
-    private void drawBallImpact(Graphics2D g, double x, double y, int ballWidth, double timer) {
-        double progress = clamp(timer / BALL_IMPACT_FLASH_DURATION, 0, 1);
-        int impactHeight = Math.max(1, (int) Math.round(ballWidth * (1.6 + (1.0 - progress) * 1.2)));
-        int impactWidth = Math.max(1, (int) Math.round(
-            impactHeight * (double) ballImpactSprite.getWidth() / ballImpactSprite.getHeight()
-        ));
-        Composite originalComposite = g.getComposite();
-        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, (float) progress));
-        g.drawImage(
-            ballImpactSprite,
-            (int) Math.round(x - impactWidth * 0.5),
-            (int) Math.round(y - impactHeight * 0.5),
-            impactWidth,
-            impactHeight,
-            null
-        );
-        g.setComposite(originalComposite);
-    }
-
     private void drawHud(Graphics2D g, int width, int height) {
         Rectangle header = new Rectangle(24, 22, 340, 112);
         drawHudPanel(g, header);
@@ -1311,7 +1333,7 @@ final class TrainingCourt {
                 header.x + 22, header.y + 66, 1, 1,
                 PickleBallHomeScreen.Palette.RIVAL_CYAN);
         PickleBallHomeScreen.PixelFont.draw(
-                g, "BOUNCES: " + Math.min(rallyBounces, REQUIRED_BOUNCES) + "/" + REQUIRED_BOUNCES,
+                g, "BOUNCES: " + bouncesSinceServe,
                 header.x + 22, header.y + 80, 1, 1,
                 PickleBallHomeScreen.Palette.TEXT_WHITE);
         String rallyLabel = getRallyStateLabel();
@@ -1493,6 +1515,9 @@ final class TrainingCourt {
     }
 
     boolean mouseMoved(int x, int y) {
+        if (state != State.TUTORIAL) {
+            return replacementMatch.handleMouseMoved(x, y);
+        }
         if (state != State.PAUSED) {
             return false;
         }

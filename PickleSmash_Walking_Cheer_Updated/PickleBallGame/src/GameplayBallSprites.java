@@ -1,6 +1,4 @@
 import java.awt.image.BufferedImage;
-import java.util.ArrayList;
-import java.util.List;
 
 final class GameplayBallSprites {
     final BufferedImage idleFrame;
@@ -15,72 +13,33 @@ final class GameplayBallSprites {
     }
 
     static GameplayBallSprites load() {
-        BufferedImage sheet = AssetLoader.loadImage("gameplay_ball_animation");
-        if (sheet == null) {
+        BufferedImage homeSheet = AssetLoader.loadImage("spritesheet");
+        if (homeSheet == null) {
+            throw new IllegalStateException("Could not load assets/spritesheet.png");
+        }
+        BufferedImage[][] homeSprites = AssetLoader.extractSpriteGrid(
+            AssetLoader.stripWhiteBackground(homeSheet, 22), 3, 3
+        );
+        if (homeSprites == null || homeSprites.length < 3 || homeSprites[2].length < 3) {
+            throw new IllegalStateException("Could not extract ball frames from the Home Screen sprite sheet.");
+        }
+        BufferedImage[] flightFrames = homeSprites[2];
+
+        BufferedImage impactSheet = AssetLoader.loadImage("gameplay_ball_animation");
+        if (impactSheet == null) {
             throw new IllegalStateException("Could not load assets/gameplay_ball_animation.png");
         }
-        if (sheet.getWidth() < 8) {
+        if (impactSheet.getWidth() < 8) {
             throw new IllegalStateException("The gameplay ball sprite sheet has invalid dimensions.");
         }
-
-        List<int[]> rows = findContentRows(sheet);
-        if (rows.isEmpty()) {
-            throw new IllegalStateException("Could not find flight frames in the gameplay ball sprite sheet.");
-        }
-        int[] flightRow = rows.get(0);
-        BufferedImage[] flightFrames = new BufferedImage[8];
-        for (int column = 0; column < flightFrames.length; column++) {
-            int left = (int) Math.round((double) column * sheet.getWidth() / flightFrames.length);
-            int right = (int) Math.round((double) (column + 1) * sheet.getWidth() / flightFrames.length);
-            BufferedImage cell = sheet.getSubimage(
-                left, flightRow[0], right - left, flightRow[1] - flightRow[0] + 1
-            );
-            flightFrames[column] = cropToContent(cell);
-        }
-        int impactLeft = sheet.getWidth() * 52 / 100;
-        int impactTop = sheet.getHeight() * 49 / 100;
-        int impactWidth = sheet.getWidth() * 16 / 100;
-        int impactHeight = sheet.getHeight() * 24 / 100;
-        BufferedImage impactFrame = cropToContent(sheet.getSubimage(
+        int impactLeft = impactSheet.getWidth() * 52 / 100;
+        int impactTop = impactSheet.getHeight() * 49 / 100;
+        int impactWidth = impactSheet.getWidth() * 16 / 100;
+        int impactHeight = impactSheet.getHeight() * 24 / 100;
+        BufferedImage impactFrame = cropToContent(impactSheet.getSubimage(
             impactLeft, impactTop, impactWidth, impactHeight
         ));
         return new GameplayBallSprites(flightFrames[0], flightFrames, impactFrame);
-    }
-
-    private static List<int[]> findContentRows(BufferedImage sheet) {
-        List<int[]> rows = new ArrayList<>();
-        int start = -1;
-        for (int y = 0; y < sheet.getHeight(); y++) {
-            int count = 0;
-            for (int x = 0; x < sheet.getWidth(); x++) {
-                if (((sheet.getRGB(x, y) >>> 24) & 0xFF) > 20) {
-                    count++;
-                }
-            }
-            if (count >= 4) {
-                if (start < 0) {
-                    start = y;
-                }
-            } else if (start >= 0) {
-                appendRow(rows, start, y - 1);
-                start = -1;
-            }
-        }
-        if (start >= 0) {
-            appendRow(rows, start, sheet.getHeight() - 1);
-        }
-        return rows;
-    }
-
-    private static void appendRow(List<int[]> rows, int start, int end) {
-        if (end - start + 1 < 12) {
-            return;
-        }
-        if (!rows.isEmpty() && start - rows.get(rows.size() - 1)[1] <= 16) {
-            rows.get(rows.size() - 1)[1] = end;
-        } else {
-            rows.add(new int[] {start, end});
-        }
     }
 
     private static BufferedImage cropToContent(BufferedImage source) {
