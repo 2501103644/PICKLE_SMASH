@@ -3,6 +3,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.*;
+import java.awt.image.BufferedImage;
 import java.util.*;
 import java.util.List;
 import java.util.concurrent.*;
@@ -41,12 +42,14 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     };
 
     enum Difficulty {
-        CASUAL("CASUAL", 10.2, 0.30, 2.2, 0.25),
-        BARANGAY("BARANGAY CHAMP", 13.0, 0.20, 1.1, 0.55),
-        PRO("PRO DINKER", 16.0, 0.11, 0.45, 0.85);
-        final String label; final double speed, reaction, errorMargin, smashChance;
-        Difficulty(String l, double s, double r, double e, double sc) {
-            label = l; speed = s; reaction = r; errorMargin = e; smashChance = sc;
+        CASUAL("CASUAL", 7.2, 0.55, 2.8, 0.05, 2.0, 0.15),
+        BARANGAY("BARANGAY CHAMP", 13.0, 0.20, 1.1, 0.55, 2.9, 0.04),
+        PRO("PRO DINKER", 16.0, 0.11, 0.45, 0.85, 3.2, 0.01);
+        final String label;
+        final double speed, reaction, errorMargin, smashChance, hitReach, missChance;
+        Difficulty(String l, double s, double r, double e, double sc, double hr, double mc) {
+            label = l; speed = s; reaction = r; errorMargin = e;
+            smashChance = sc; hitReach = hr; missChance = mc;
         }
     }
 
@@ -142,6 +145,17 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         Callout(String t, double x, double y, double z, Color c) { text = t; this.x = x; this.y = y; this.z = z; color = c; }
     }
 
+    static class VictoryConfetti {
+        double x, y, speed, sway, phase;
+        int size;
+        Color color;
+
+        VictoryConfetti(double x, double y, double speed, double sway, double phase, int size, Color color) {
+            this.x = x; this.y = y; this.speed = speed; this.sway = sway;
+            this.phase = phase; this.size = size; this.color = color;
+        }
+    }
+
     static class P { double sx, sy, syGround, scale; }
 
     static class ServeResult {
@@ -153,15 +167,17 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     final Actor opponent = new Actor();
     final Ball ball = new Ball();
     final List<Callout> callouts = new ArrayList<>();
+    final List<VictoryConfetti> victoryConfetti = new ArrayList<>();
 
     Mode mode = Mode.MENU;
-    Difficulty difficulty = Difficulty.BARANGAY;
+    Difficulty difficulty = Difficulty.CASUAL;
     int scoreYou = 0, scoreOpp = 0;
     String server = "YOU";
     Phase phase = Phase.SERVE_WAIT;
     double phaseTimer = 0;
     int shotCount = 0, bouncesOnSide = 0;
     String lastHitBy = null;
+    boolean opponentMissesCurrentShot, opponentMissAnnounced;
     String expectedServeSide = "RIGHT";
     String bannerText = "WAITING FOR SERVE", statusText = "WAITING FOR SERVE",
             ruleHintText = "STAND BEHIND BASELINE & SERVE CROSS-COURT";
@@ -169,10 +185,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     boolean modalVisible = true, showRules = false, showPauseRules = false, youWon = false;
     double gameOverTimer = 0;
+    double victoryCelebrationTimer = 0;
 
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
     private final Runnable exitAction;
+    private final BlueChibiOpponentSprites barangayOpponentSprites;
 
     // ======================================================================
     // 3. SETUP
@@ -182,7 +200,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     PickleSmash(boolean embedded, Runnable exitAction) {
+        this(embedded, exitAction, false);
+    }
+
+    PickleSmash(boolean embedded, Runnable exitAction, boolean barangayOpponentOne) {
         this.exitAction = exitAction;
+        this.barangayOpponentSprites = barangayOpponentOne ? BlueChibiOpponentSprites.load() : null;
         setPreferredSize(new Dimension(1280, 720));
         setBackground(c("#09101d"));
         setFocusable(true);
@@ -256,6 +279,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     void prepareServe() {
         phase = Phase.SERVE_WAIT;
         shotCount = 0; bouncesOnSide = 0; lastHitBy = null;
+        opponentMissesCurrentShot = false;
+        opponentMissAnnounced = false;
         ball.active = false; ball.trail.clear(); ball.isSmash = false;
 
         String side = getServiceCourtSide(server);
@@ -316,7 +341,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             gameOverTimer = 0.9;
             sfx.winMatch();
             youWon = scoreYou > scoreOpp;
+            if (youWon) startVictoryCelebration();
             bannerText = youWon ? "CHAMPION! YOU WIN!" : "MATCH OVER - OPP WINS";
+        }
+    }
+
+    void startVictoryCelebration() {
+        victoryConfetti.clear();
+        victoryCelebrationTimer = 8.0;
+        Color[] colors = {
+                c("#facc15"), c("#38bdf8"), c("#4ade80"), c("#fb7185"), c("#f8fafc")
+        };
+        for (int i = 0; i < 48; i++) {
+            victoryConfetti.add(new VictoryConfetti(
+                    rng.nextDouble() * VW,
+                    rng.nextDouble() * VH,
+                    70 + rng.nextDouble() * 150,
+                    18 + rng.nextDouble() * 48,
+                    rng.nextDouble() * Math.PI * 2,
+                    4 + rng.nextInt(5),
+                    colors[rng.nextInt(colors.length)]));
         }
     }
 
@@ -391,6 +435,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     void executeServe(String who) {
         phase = Phase.SERVE_IN_FLIGHT;
         shotCount = 1; bouncesOnSide = 0; lastHitBy = who;
+        if ("YOU".equals(who)) {
+            prepareOpponentReturn();
+        } else {
+            opponentMissesCurrentShot = false;
+            opponentMissAnnounced = false;
+        }
         ball.active = true; ball.isSmash = false; ball.trail.clear();
 
         String side = getServiceCourtSide(who);
@@ -423,6 +473,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         phase = Phase.RALLY;
         bouncesOnSide = 0;
         lastHitBy = "YOU";
+        prepareOpponentReturn();
 
         boolean canSmash = requestedSmash && ball.z >= 2.1;
         ball.isSmash = canSmash;
@@ -464,7 +515,13 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         ball.isSmash = canSmash;
         sfx.paddleHit(canSmash);
 
-        double targetY = (player.y > 0 ? -5.8 : 5.8) + (rng.nextDouble() - 0.5) * 3.5;
+        double targetY;
+        if (difficulty == Difficulty.CASUAL) {
+            targetY = player.y + (rng.nextDouble() - 0.5) * difficulty.errorMargin;
+        } else {
+            targetY = (player.y > 0 ? -5.8 : 5.8)
+                    + (rng.nextDouble() - 0.5) * difficulty.errorMargin;
+        }
         double clampedY = Math.max(-8.6, Math.min(8.6, targetY));
 
         if (canSmash) {
@@ -476,6 +533,11 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             launchBallToTarget(-17.5, clampedY, 22.0, false);
         }
         updateRallyBanner();
+    }
+
+    void prepareOpponentReturn() {
+        opponentMissesCurrentShot = rng.nextDouble() < difficulty.missChance;
+        opponentMissAnnounced = false;
     }
 
     void updateRallyBanner() {
@@ -523,6 +585,18 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     // ======================================================================
     void update(double dt) {
         animTime += dt;
+        if (victoryCelebrationTimer > 0) {
+            victoryCelebrationTimer = Math.max(0, victoryCelebrationTimer - dt);
+            for (VictoryConfetti piece : victoryConfetti) {
+                piece.y += piece.speed * dt;
+                piece.x += Math.sin(animTime * 2.5 + piece.phase) * piece.sway * dt;
+                if (piece.y > VH + 12) {
+                    piece.y = -12;
+                    piece.x = rng.nextDouble() * VW;
+                }
+            }
+            if (victoryCelebrationTimer == 0) victoryConfetti.clear();
+        }
         if (crowdCheerTimer > 0) crowdCheerTimer -= dt;
 
         for (Iterator<Callout> it = callouts.iterator(); it.hasNext(); ) {
@@ -621,7 +695,13 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             double bDist = Math.hypot(ball.x - opponent.x, ball.y - opponent.y);
             boolean mustBounceFirst = shotCount == 1 && bouncesOnSide == 0;
             boolean kitchenBlocked = bouncesOnSide == 0 && opponent.inKitchen;
-            if (!mustBounceFirst && !kitchenBlocked && bDist <= 2.9 && ball.z <= 5.2 && ball.z >= 0.4) {
+            boolean canAttemptShot = !mustBounceFirst && !kitchenBlocked
+                    && ball.z <= 5.2 && ball.z >= 0.4;
+            if (canAttemptShot && opponentMissesCurrentShot && !opponentMissAnnounced
+                    && bDist <= diff.hitReach + 1.0) {
+                addCallout("OPP MISSED!", opponent.x, opponent.y, 3.2, "#facc15");
+                opponentMissAnnounced = true;
+            } else if (canAttemptShot && !opponentMissesCurrentShot && bDist <= diff.hitReach) {
                 boolean trySmash = ball.z >= 3.4 && rng.nextDouble() < diff.smashChance;
                 hitBallFromOpponent(trySmash);
             }
@@ -687,7 +767,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
             if (bouncesOnSide >= 2) {
                 addCallout("DOUBLE BOUNCE!", ball.x, ball.y, 1.6, "#fde047");
-                endRally(bouncedOnLeft ? "OPP" : "YOU", "DOUBLE BOUNCE");
+                String rallyWinner = bouncedOnLeft ? "OPP" : "YOU";
+                String reason = bouncedOnLeft ? "PLAYER MISSED SHOT" : "OPPONENT MISSED SHOT";
+                endRally(rallyWinner, reason);
                 return;
             }
 
@@ -733,6 +815,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     void resetMatch() {
         scoreYou = 0; scoreOpp = 0; server = "YOU";
+        victoryCelebrationTimer = 0;
+        victoryConfetti.clear();
         prepareServe();
     }
 
@@ -793,7 +877,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     // Menu layout rectangles (filled by layoutMenu)
     final Rectangle2D.Double[] diffBtns = {new Rectangle2D.Double(), new Rectangle2D.Double(), new Rectangle2D.Double()};
-    final Rectangle2D.Double btnPlay = new Rectangle2D.Double(), btnRestart = new Rectangle2D.Double(),
+    final Rectangle2D.Double btnPlay = new Rectangle2D.Double(), btnHome = new Rectangle2D.Double(),
+            btnRestart = new Rectangle2D.Double(),
             btnRules = new Rectangle2D.Double(), btnSound = new Rectangle2D.Double(), panel = new Rectangle2D.Double();
     final Rectangle2D.Double hudMenu = new Rectangle2D.Double(1158, 12, 108, 52),
             hudHit = new Rectangle2D.Double(210 + 430, 720 - 10 - 52, 215, 52),
@@ -808,17 +893,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     void layoutMenu() {
         if (mode == Mode.GAMEOVER) {
-            double width = 700, height = 250;
+            double width = 640, height = 250;
             double x = (VW - width) / 2, y = (VH - height) / 2;
             panel.setRect(x, y, width, height);
             for (Rectangle2D.Double button : diffBtns) button.setRect(0, 0, 0, 0);
-            btnPlay.setRect(x + (width - 220) / 2, y + 130, 220, 48);
+            if (youWon) {
+                double buttonWidth = 190, gap = 20, buttonsWidth = buttonWidth * 2 + gap;
+                double buttonsX = x + (width - buttonsWidth) / 2;
+                btnHome.setRect(buttonsX, y + 164, buttonWidth, 44);
+                btnPlay.setRect(buttonsX + buttonWidth + gap, y + 164, buttonWidth, 44);
+            } else {
+                btnHome.setRect(0, 0, 0, 0);
+                btnPlay.setRect(x + (width - 220) / 2, y + 164, 220, 44);
+            }
             btnRestart.setRect(0, 0, 0, 0);
             btnRules.setRect(0, 0, 0, 0);
             btnSound.setRect(0, 0, 0, 0);
             return;
         }
 
+        btnHome.setRect(0, 0, 0, 0);
         double pw = 820, ph = showRules ? 650 : 270;
         double px = (VW - pw) / 2, py = showRules ? 35 : (VH - ph) / 2;
         panel.setRect(px, py, pw, ph);
@@ -839,14 +933,19 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void layoutPauseMenu() {
-        pausePanel.setRect(240, 60, 800, 600);
-        double x = 340, width = 600, height = 56;
-        pauseResume.setRect(x, 210, width, height);
-        pauseRestart.setRect(x, 282, width, height);
-        pauseRules.setRect(x, 354, width, height);
-        pauseSound.setRect(x, 426, width, height);
-        pauseExit.setRect(x, 498, width, height);
-        pauseRulesBack.setRect(490, 570, 300, 48);
+        if (showPauseRules) {
+            pausePanel.setRect(240, 60, 800, 600);
+            pauseRulesBack.setRect(490, 570, 300, 48);
+            return;
+        }
+
+        pausePanel.setRect(340, 125, 600, 470);
+        double x = 420, width = 440, height = 48;
+        pauseResume.setRect(x, 255, width, height);
+        pauseRestart.setRect(x, 313, width, height);
+        pauseRules.setRect(x, 371, width, height);
+        pauseSound.setRect(x, 429, width, height);
+        pauseExit.setRect(x, 487, width, height);
     }
 
     @Override public void mousePressed(MouseEvent e) {
@@ -882,7 +981,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             }
             if (mode == Mode.GAMEOVER) {
                 layoutMenu();
-                if (btnPlay.contains(v)) startPressed();
+                if (youWon && btnHome.contains(v)) {
+                    if (exitAction != null) exitAction.run();
+                    else openModal(Mode.MENU);
+                } else if (btnPlay.contains(v)) {
+                    startPressed();
+                }
                 return;
             }
             layoutMenu();
@@ -1239,22 +1343,61 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void drawNet() {
-        P nf = courtToScreen(0, -HALF_WID, 0), nn = courtToScreen(0, HALF_WID, 0),
-                tf = courtToScreen(0, -HALF_WID, NET_H), tn = courtToScreen(0, HALF_WID, NET_H);
+        double visualNetHeight = NET_H * 1.7;
+        P farGround = courtToScreen(0, -HALF_WID, 0);
+        P nearGround = courtToScreen(0, HALF_WID, 0);
+        P farTop = courtToScreen(0, -HALF_WID, visualNetHeight);
+        P nearTop = courtToScreen(0, HALF_WID, visualNetHeight);
+        double farX = farGround.sx, nearX = nearGround.sx;
+        double farWidth = 40, nearWidth = 40;
+        double[] farTopLeft = {farX - farWidth, farTop.sy};
+        double[] nearTopRight = {nearX + nearWidth, nearTop.sy};
+        double[] nearBottomRight = {nearX + nearWidth, nearGround.sy};
+        double[] farBottomLeft = {farX - farWidth, farGround.sy};
+        poly(ca("#0f172a", 0.78),
+                farTopLeft[0], farTopLeft[1], nearTopRight[0], nearTopRight[1],
+                nearBottomRight[0], nearBottomRight[1], farBottomLeft[0], farBottomLeft[1]);
 
-        fr(new Color(0, 0, 0, 82), nf.sx - 4, nf.sy, 12, nn.sy - nf.sy);
-        poly(ca("#0f172a", 0.72), tf.sx, tf.sy, tn.sx, tn.sy, nn.sx, nn.sy, nf.sx, nf.sy);
-
-        g.setColor(new Color(255, 255, 255, 90)); g.setStroke(new BasicStroke(1.5f));
-        for (double z = 0.5; z < NET_H; z += 0.55) {
-            P p1 = courtToScreen(0, -HALF_WID, z), p2 = courtToScreen(0, HALF_WID, z);
-            g.draw(new Line2D.Double(p1.sx, p1.sy, p2.sx, p2.sy));
+        g.setColor(new Color(226, 232, 240, 190));
+        g.setStroke(new BasicStroke(1.5f));
+        for (int i = 1; i < 8; i++) {
+            double t = i / 8.0;
+            double[] top = interpolate(farTopLeft, nearTopRight, t);
+            double[] bottom = interpolate(farBottomLeft, nearBottomRight, t);
+            g.draw(new Line2D.Double(top[0], top[1], bottom[0], bottom[1]));
         }
-        g.setColor(Color.WHITE); g.setStroke(new BasicStroke(5));
-        g.draw(new Line2D.Double(tf.sx, tf.sy, tn.sx, tn.sy));
+        for (int i = 1; i < 7; i++) {
+            double t = i / 7.0;
+            double[] far = interpolate(farTopLeft, farBottomLeft, t);
+            double[] near = interpolate(nearTopRight, nearBottomRight, t);
+            g.draw(new Line2D.Double(far[0], far[1], near[0], near[1]));
+        }
+        g.setColor(Color.WHITE);
+        g.setStroke(new BasicStroke(4.5f));
+        g.draw(new Line2D.Double(farTopLeft[0], farTopLeft[1], nearTopRight[0], nearTopRight[1]));
+        g.setStroke(new BasicStroke(3));
+        g.draw(new Line2D.Double(farBottomLeft[0], farBottomLeft[1],
+                nearBottomRight[0], nearBottomRight[1]));
+        double farPostHalfWidth = 16 * 0.85 / 2;
+        double nearPostHalfWidth = 16 * 1.15 / 2;
+        g.draw(new Line2D.Double(farTopLeft[0], farTopLeft[1],
+                farX - farPostHalfWidth, farTop.sy));
+        g.draw(new Line2D.Double(farBottomLeft[0], farBottomLeft[1],
+                farX - farPostHalfWidth, farGround.sy));
+        g.draw(new Line2D.Double(nearX + nearPostHalfWidth, nearTop.sy,
+                nearTopRight[0], nearTopRight[1]));
+        g.draw(new Line2D.Double(nearX + nearPostHalfWidth, nearGround.sy,
+                nearBottomRight[0], nearBottomRight[1]));
 
-        drawNetPost(nf.sx, nf.sy, tf.sy, 0.85);
-        drawNetPost(nn.sx, nn.sy, tn.sy, 1.15);
+        drawNetPost(farX, farGround.sy, farTop.sy, 0.85);
+        drawNetPost(nearX, nearGround.sy, nearTop.sy, 1.15);
+    }
+
+    double[] interpolate(double[] from, double[] to, double t) {
+        return new double[] {
+                from[0] + (to[0] - from[0]) * t,
+                from[1] + (to[1] - from[1]) * t
+        };
     }
 
     void drawNetPost(double x, double yBot, double yTop, double s) {
@@ -1272,13 +1415,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         fe(new Color(0, 0, 0, 107), pos.sx, pos.sy, 22 * s, 8 * s);
 
-        if (ch.swingTimer > 0) {
+        if (ch.swingTimer > 0 && (isPlayer || barangayOpponentSprites == null)) {
             double dir = isPlayer ? 1 : -1;
             g.setColor(ch.smashSwing ? c("#facc15") : c("#38bdf8"));
             g.setStroke(new BasicStroke((float) (4 * s)));
             double r = 26 * s;
             g.draw(new Arc2D.Double(cx + dir * 18 * s - r, cy - 34 * s - r, 2 * r, 2 * r,
                     Math.toDegrees(0.9), -Math.toDegrees(1.8), Arc2D.OPEN));
+        }
+
+        if (!isPlayer && barangayOpponentSprites != null) {
+            BufferedImage sprite = getBarangayOpponentFrame(ch);
+            double spriteHeight = 88 * s;
+            double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
+            g.drawImage(sprite,
+                    (int) Math.round(cx - spriteWidth / 2),
+                    (int) Math.round(cy - spriteHeight),
+                    (int) Math.round(spriteWidth),
+                    (int) Math.round(spriteHeight),
+                    null);
+            return;
         }
 
         double leg = Math.sin(ch.walkCycle) * 5 * s;
@@ -1320,6 +1476,31 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             fr("#ffffff", cx + 15 * s, cy - 65 * s, 7 * s, 4 * s);
         }
         g.setTransform(saved);
+    }
+
+    private BufferedImage getBarangayOpponentFrame(Actor ch) {
+        if (ch.swingTimer > 0) {
+            BufferedImage[] frames = ch.smashSwing
+                    ? barangayOpponentSprites.smashFrames
+                    : barangayOpponentSprites.hitFrames;
+            int frame = Math.min(frames.length - 1,
+                    (int) ((0.24 - Math.max(0, ch.swingTimer)) / 0.24 * frames.length));
+            return frames[Math.max(0, frame)];
+        }
+        if (phase == Phase.SERVE_WAIT && "OPP".equals(server)) {
+            int frame = (int) (animTime * 8) % barangayOpponentSprites.serveFrames.length;
+            return barangayOpponentSprites.serveFrames[frame];
+        }
+        if (ch.walkCycle > 0) {
+            int frame = (int) (ch.walkCycle / (Math.PI / 2)) % barangayOpponentSprites.walkFrames.length;
+            return barangayOpponentSprites.walkFrames[frame];
+        }
+        if (ball.active && "YOU".equals(lastHitBy)) {
+            int frame = (int) (animTime * 3) % barangayOpponentSprites.readyFrames.length;
+            return barangayOpponentSprites.readyFrames[frame];
+        }
+        int frame = (int) (animTime * 2.4) % barangayOpponentSprites.idleFrames.length;
+        return barangayOpponentSprites.idleFrames[frame];
     }
 
     void drawPaddle(double px, double py, double angle, double s, String face, String edge) {
@@ -1444,6 +1625,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             drawPauseMenu();
             return;
         }
+        if (mode == Mode.GAMEOVER) {
+            drawGameOverModal();
+            return;
+        }
         fr(ca("#060b16", 0.82), 0, 0, VW, VH);
         layoutMenu();
         pixelBox(panel.x, panel.y, panel.width, panel.height);
@@ -1468,8 +1653,11 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             }
         }
 
-        String startLabel = mode == Mode.MENU ? "PLAY MATCH" : mode == Mode.PAUSED ? "RESUME MATCH" : "PLAY AGAIN";
+        String startLabel = mode == Mode.GAMEOVER && youWon
+                ? "CONTINUE"
+                : mode == Mode.MENU ? "PLAY MATCH" : mode == Mode.PAUSED ? "RESUME MATCH" : "PLAY AGAIN";
         retroBtn(btnPlay, startLabel, "#15803d", "#fde047", Color.WHITE);
+        if (gameOver && youWon) retroBtn(btnHome, "HOME", "#1e3a8a", "#eab308", Color.WHITE);
         if (!gameOver) {
             if (mode == Mode.PAUSED) retroBtn(btnRestart, "RESTART MATCH", "#1e3a8a", "#eab308", Color.WHITE);
             retroBtn(btnRules, showRules ? "HIDE RULES" : "OFFICIAL PICKLEBALL RULES",
@@ -1478,6 +1666,68 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
 
         if (showRules && !gameOver) drawRulesGrid();
+    }
+
+    void drawGameOverModal() {
+        fr(ca("#060b16", 0.82), 0, 0, VW, VH);
+        if (youWon && victoryCelebrationTimer > 0) drawVictoryConfetti();
+        layoutMenu();
+        pixelBox(panel.x, panel.y, panel.width, panel.height);
+
+        double centerX = panel.getCenterX();
+        if (youWon) {
+            drawTrophyIcon((int) centerX, (int) panel.y + 13);
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "MATCH COMPLETE", (int) centerX, (int) panel.y + 48, 4, 1, c("#facc15"));
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "FINAL SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP",
+                    (int) centerX, (int) panel.y + 91, 2, 1, c("#38bdf8"));
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "CHAMPION!", (int) centerX, (int) panel.y + 119, 2, 1, c("#4ade80"));
+            drawResultButton(btnHome, "HOME", "#1e3a8a", "#eab308");
+            drawResultButton(btnPlay, "CONTINUE", "#15803d", "#fde047");
+        } else {
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "DEFEAT", (int) centerX, (int) panel.y + 56, 5, 1, c("#fb7185"));
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "FINAL SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP",
+                    (int) centerX, (int) panel.y + 108, 2, 1, c("#38bdf8"));
+            PickleBallHomeScreen.PixelFont.drawCentered(
+                    g, "KEEP TRAINING!", (int) centerX, (int) panel.y + 137, 2, 1, c("#cbd5e1"));
+            drawResultButton(btnPlay, "PLAY AGAIN", "#1e3a8a", "#eab308");
+        }
+    }
+
+    void drawVictoryConfetti() {
+        for (VictoryConfetti piece : victoryConfetti) {
+            double x = piece.x + Math.sin(animTime * 2.5 + piece.phase) * piece.sway;
+            fr(piece.color, x, piece.y, piece.size, piece.size);
+            fr(c("#0f172a"), x + piece.size, piece.y + piece.size / 2.0, 2, 2);
+        }
+    }
+
+    void drawTrophyIcon(int centerX, int y) {
+        fr("#facc15", centerX - 9, y, 18, 3);
+        fr("#facc15", centerX - 12, y + 3, 24, 4);
+        fr("#eab308", centerX - 10, y + 7, 20, 4);
+        fr("#eab308", centerX - 7, y + 11, 14, 3);
+        fr("#facc15", centerX - 3, y + 14, 6, 5);
+        fr("#eab308", centerX - 8, y + 19, 16, 3);
+        fr("#facc15", centerX - 11, y + 22, 22, 3);
+        fr("#facc15", centerX - 18, y + 3, 6, 3);
+        fr("#facc15", centerX - 21, y + 6, 6, 4);
+        fr("#facc15", centerX + 12, y + 3, 6, 3);
+        fr("#facc15", centerX + 15, y + 6, 6, 4);
+    }
+
+    void drawResultButton(Rectangle2D.Double bounds, String label, String background, String border) {
+        fr("#000000", bounds.x, bounds.y + 4, bounds.width, bounds.height);
+        fr(background, bounds.x, bounds.y, bounds.width, bounds.height);
+        g.setColor(c(border));
+        g.setStroke(new BasicStroke(3));
+        g.draw(new Rectangle2D.Double(bounds.x + 1.5, bounds.y + 1.5, bounds.width - 3, bounds.height - 3));
+        PickleBallHomeScreen.PixelFont.drawCentered(
+                g, label, (int) bounds.getCenterX(), (int) bounds.y + 11, 3, 1, c("#f8fafc"));
     }
 
     void drawPauseMenu() {
@@ -1490,12 +1740,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
         double centerX = pausePanel.getCenterX();
         PickleBallHomeScreen.PixelFont.drawCentered(
-                g, "MATCH MENU", (int) centerX, (int) pausePanel.y + 30, 6, 2,
+                g, "MATCH MENU", (int) centerX, (int) pausePanel.y + 24, 5, 2,
                 PickleBallHomeScreen.Palette.BALL_YELLOW);
         PickleBallHomeScreen.PixelFont.drawCentered(
-                g, "MATCH PAUSED", (int) centerX, (int) pausePanel.y + 84, 4, 1,
+                g, "MATCH PAUSED", (int) centerX, (int) pausePanel.y + 74, 3, 1,
                 PickleBallHomeScreen.Palette.TEXT_MUTED);
-        fr("#eab308", pausePanel.x + 48, pausePanel.y + 142, pausePanel.width - 96, 4);
+        fr("#eab308", pausePanel.x + 36, pausePanel.y + 112, pausePanel.width - 72, 3);
 
         drawPauseButton(pauseResume, "RESUME");
         drawPauseButton(pauseRestart, "RESTART");
@@ -1503,7 +1753,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         drawPauseButton(pauseSound, "MUSIC: " + (sfx.enabled ? "ON" : "OFF"));
         drawPauseButton(pauseExit, "EXIT MATCH");
         PickleBallHomeScreen.PixelFont.drawCentered(
-                g, "ESC: RESUME", (int) centerX, (int) (pausePanel.y + pausePanel.height - 36), 3, 1,
+                g, "ESC: RESUME", (int) centerX, (int) (pausePanel.y + pausePanel.height - 28), 2, 1,
                 PickleBallHomeScreen.Palette.TEXT_MUTED);
     }
 
@@ -1534,7 +1784,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         g.draw(new Rectangle2D.Double(bounds.x + 1.5, bounds.y + 1.5, bounds.width - 3, bounds.height - 3));
         g.setColor(c("#334155")); g.setStroke(new BasicStroke(3));
         g.draw(new Rectangle2D.Double(bounds.x + 6, bounds.y + 6, bounds.width - 12, bounds.height - 12));
-        int textScale = bounds.height < 60 ? 4 : 5;
+        int textScale = bounds.height < 52 ? 3 : 4;
         PickleBallHomeScreen.PixelFont.drawCentered(
                 g, label, (int) bounds.getCenterX(),
                 (int) bounds.getCenterY() - (7 * textScale) / 2, textScale, 1,

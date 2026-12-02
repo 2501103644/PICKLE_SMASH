@@ -138,6 +138,7 @@ final class TrainingCourt {
     private final BufferedImage[] opponentWalkFrames;
     private final BufferedImage[] opponentReadyFrames;
     private final BufferedImage[] opponentSwingFrames;
+    private final BufferedImage[] opponentSmashFrames;
     private final BufferedImage[] playerServeFrames;
     private final BufferedImage[] opponentServeFrames;
     private final BufferedImage[][][] playerSprites;
@@ -146,6 +147,7 @@ final class TrainingCourt {
     private final Runnable exitAction;
     private final PickleSmash replacementMatch;
     private final int targetScore;
+    private final boolean barangayOpponentOne;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
     private final Rectangle[] pauseMenuButtons = new Rectangle[4];
 
@@ -214,17 +216,38 @@ final class TrainingCourt {
     }
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore) {
+        this(playerSprites, exitAction, targetScore, false);
+    }
+
+    TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction, boolean barangayOpponentOne) {
+        this(playerSprites, exitAction, DEFAULT_TARGET_SCORE, barangayOpponentOne);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore, boolean barangayOpponentOne) {
         if (targetScore < 1) {
             throw new IllegalArgumentException("The match target score must be at least one.");
         }
         this.targetScore = targetScore;
-        GameplayOpponentSprites opponentSprites = GameplayOpponentSprites.load();
-        this.opponentIdleFrames = opponentSprites.idleFrames;
-        this.opponentWalkFrames = opponentSprites.walkFrames;
-        this.opponentReadyFrames = opponentSprites.readyFrames;
-        this.opponentSwingFrames = opponentSprites.swingFrames;
+        this.barangayOpponentOne = barangayOpponentOne;
+        if (barangayOpponentOne) {
+            BlueChibiOpponentSprites opponentSprites = BlueChibiOpponentSprites.load();
+            this.opponentIdleFrames = opponentSprites.idleFrames;
+            this.opponentWalkFrames = opponentSprites.walkFrames;
+            this.opponentReadyFrames = opponentSprites.readyFrames;
+            this.opponentSwingFrames = opponentSprites.hitFrames;
+            this.opponentSmashFrames = opponentSprites.smashFrames;
+            this.opponentServeFrames = opponentSprites.serveFrames;
+        } else {
+            GameplayOpponentSprites opponentSprites = GameplayOpponentSprites.load();
+            this.opponentIdleFrames = opponentSprites.idleFrames;
+            this.opponentWalkFrames = opponentSprites.walkFrames;
+            this.opponentReadyFrames = opponentSprites.readyFrames;
+            this.opponentSwingFrames = opponentSprites.swingFrames;
+            this.opponentServeFrames = GameplayServeSprites.load("opponent_serve");
+            this.opponentSmashFrames = opponentServeFrames;
+        }
         this.playerServeFrames = GameplayServeSprites.load("player_serve");
-        this.opponentServeFrames = GameplayServeSprites.load("opponent_serve");
         this.playerSprites = requirePlayerSprites(playerSprites);
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
         this.normalHitFrames = new BufferedImage[NORMAL_HIT_FRAME_COUNT];
@@ -233,7 +256,11 @@ final class TrainingCourt {
             throw new IllegalArgumentException("An exit action is required.");
         }
         this.exitAction = exitAction;
-        this.replacementMatch = new PickleSmash(true, exitAction);
+        this.replacementMatch = new PickleSmash(true, exitAction, barangayOpponentOne);
+    }
+
+    boolean usesBarangayOpponentOne() {
+        return barangayOpponentOne;
     }
 
     void initialize(String backgroundAssetName, int width, int height) {
@@ -1257,7 +1284,7 @@ final class TrainingCourt {
         }
         if (opponentSwingTimer > 0) {
             BufferedImage[] frames = opponentActiveShot == Shot.SMASH
-                ? opponentServeFrames
+                ? opponentSmashFrames
                 : opponentSwingFrames;
             double duration = opponentActiveShot == Shot.SMASH
                 ? OPPONENT_SMASH_DURATION
