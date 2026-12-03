@@ -190,7 +190,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
     private final Runnable exitAction;
-    private final BlueChibiOpponentSprites barangayOpponentSprites;
+    private BarangayOpponentSprites barangayOpponentSprites;
 
     // ======================================================================
     // 3. SETUP
@@ -204,8 +204,23 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     PickleSmash(boolean embedded, Runnable exitAction, boolean barangayOpponentOne) {
+        this(embedded, exitAction, barangayOpponentOne ? 1 : 0);
+    }
+
+    PickleSmash(boolean embedded, Runnable exitAction, int barangayOpponentIndex) {
         this.exitAction = exitAction;
-        this.barangayOpponentSprites = barangayOpponentOne ? BlueChibiOpponentSprites.load() : null;
+        if (barangayOpponentIndex == 1) {
+            this.barangayOpponentSprites = BarangayOpponentSprites
+                    .loadBlueChibi(BlueChibiOpponentSprites.load());
+        } else if (barangayOpponentIndex == 2) {
+            this.barangayOpponentSprites = BarangayOpponentSprites
+                    .load("levels/barangay/pink_pickleball_character");
+        } else if (barangayOpponentIndex == 3) {
+            this.barangayOpponentSprites = BarangayOpponentSprites
+                    .load("levels/barangay/chibi_paddle_game_animation");
+        } else {
+            this.barangayOpponentSprites = null;
+        }
         setPreferredSize(new Dimension(1280, 720));
         setBackground(c("#09101d"));
         setFocusable(true);
@@ -230,6 +245,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 repaint();
             }).start();
         }
+    }
+
+    void setBarangayOpponent(int opponentIndex) {
+        if (opponentIndex == 1) {
+            barangayOpponentSprites = BarangayOpponentSprites
+                    .loadBlueChibi(BlueChibiOpponentSprites.load());
+        } else if (opponentIndex == 2) {
+            barangayOpponentSprites = BarangayOpponentSprites
+                    .load("levels/barangay/pink_pickleball_character");
+        } else if (opponentIndex == 3) {
+            barangayOpponentSprites = BarangayOpponentSprites
+                    .load("levels/barangay/chibi_paddle_game_animation");
+        }
+        repaint();
+    }
+
+    void setMatchScore(int you, int opponent) {
+        scoreYou = Math.max(0, you);
+        scoreOpp = Math.max(0, opponent);
+        repaint();
     }
 
     public static void main(String[] args) {

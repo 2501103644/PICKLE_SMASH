@@ -147,7 +147,7 @@ final class TrainingCourt {
     private final Runnable exitAction;
     private final PickleSmash replacementMatch;
     private final int targetScore;
-    private final boolean barangayOpponentOne;
+    private int barangayOpponentIndex;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
     private final Rectangle[] pauseMenuButtons = new Rectangle[4];
 
@@ -216,28 +216,50 @@ final class TrainingCourt {
     }
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore) {
-        this(playerSprites, exitAction, targetScore, false);
+        this(playerSprites, exitAction, targetScore, 0);
     }
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction, boolean barangayOpponentOne) {
-        this(playerSprites, exitAction, DEFAULT_TARGET_SCORE, barangayOpponentOne);
+        this(playerSprites, exitAction, DEFAULT_TARGET_SCORE,
+                barangayOpponentOne ? 1 : 0);
     }
 
     TrainingCourt(
-            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore, boolean barangayOpponentOne) {
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int barangayOpponentIndex) {
         if (targetScore < 1) {
             throw new IllegalArgumentException("The match target score must be at least one.");
         }
         this.targetScore = targetScore;
-        this.barangayOpponentOne = barangayOpponentOne;
-        if (barangayOpponentOne) {
-            BlueChibiOpponentSprites opponentSprites = BlueChibiOpponentSprites.load();
-            this.opponentIdleFrames = opponentSprites.idleFrames;
-            this.opponentWalkFrames = opponentSprites.walkFrames;
-            this.opponentReadyFrames = opponentSprites.readyFrames;
-            this.opponentSwingFrames = opponentSprites.hitFrames;
-            this.opponentSmashFrames = opponentSprites.smashFrames;
-            this.opponentServeFrames = opponentSprites.serveFrames;
+        this.barangayOpponentIndex = barangayOpponentIndex;
+        if (barangayOpponentIndex > 0) {
+            if (barangayOpponentIndex == 1) {
+                BlueChibiOpponentSprites opponentSprites = BlueChibiOpponentSprites.load();
+                this.opponentIdleFrames = opponentSprites.idleFrames;
+                this.opponentWalkFrames = opponentSprites.walkFrames;
+                this.opponentReadyFrames = opponentSprites.readyFrames;
+                this.opponentSwingFrames = opponentSprites.hitFrames;
+                this.opponentSmashFrames = opponentSprites.smashFrames;
+                this.opponentServeFrames = opponentSprites.serveFrames;
+            } else if (barangayOpponentIndex == 2) {
+                BarangayOpponentSprites opponentSprites = BarangayOpponentSprites
+                        .load("levels/barangay/pink_pickleball_character");
+                this.opponentIdleFrames = opponentSprites.idleFrames;
+                this.opponentWalkFrames = opponentSprites.walkFrames;
+                this.opponentReadyFrames = opponentSprites.readyFrames;
+                this.opponentSwingFrames = opponentSprites.hitFrames;
+                this.opponentSmashFrames = opponentSprites.smashFrames;
+                this.opponentServeFrames = opponentSprites.serveFrames;
+            } else {
+                BarangayOpponentSprites opponentSprites = BarangayOpponentSprites
+                        .load("levels/barangay/chibi_paddle_game_animation");
+                this.opponentIdleFrames = opponentSprites.idleFrames;
+                this.opponentWalkFrames = opponentSprites.walkFrames;
+                this.opponentReadyFrames = opponentSprites.readyFrames;
+                this.opponentSwingFrames = opponentSprites.hitFrames;
+                this.opponentSmashFrames = opponentSprites.smashFrames;
+                this.opponentServeFrames = opponentSprites.serveFrames;
+            }
         } else {
             GameplayOpponentSprites opponentSprites = GameplayOpponentSprites.load();
             this.opponentIdleFrames = opponentSprites.idleFrames;
@@ -256,11 +278,28 @@ final class TrainingCourt {
             throw new IllegalArgumentException("An exit action is required.");
         }
         this.exitAction = exitAction;
-        this.replacementMatch = new PickleSmash(true, exitAction, barangayOpponentOne);
+        this.replacementMatch = new PickleSmash(true, exitAction, barangayOpponentIndex);
     }
 
     boolean usesBarangayOpponentOne() {
-        return barangayOpponentOne;
+        return barangayOpponentIndex == 1;
+    }
+
+    boolean usesBarangayOpponentIndex(int opponentIndex) {
+        return barangayOpponentIndex == opponentIndex;
+    }
+
+    void setBarangayOpponent(int opponentIndex) {
+        barangayOpponentIndex = opponentIndex;
+        if (replacementMatch != null) {
+            replacementMatch.setBarangayOpponent(opponentIndex);
+        }
+    }
+
+    void setMatchScore(int you, int opponent) {
+        if (replacementMatch != null) {
+            replacementMatch.setMatchScore(you, opponent);
+        }
     }
 
     void initialize(String backgroundAssetName, int width, int height) {
