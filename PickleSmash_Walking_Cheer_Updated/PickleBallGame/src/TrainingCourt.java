@@ -58,7 +58,8 @@ final class TrainingCourt {
             "W moves up.",
             "A moves left.",
             "S moves down.",
-            "D moves right."
+            "D moves right.",
+            "Press a movement key to start playing."
         ),
         ACTIONS(
             "GAME ACTIONS",
@@ -147,7 +148,9 @@ final class TrainingCourt {
     private final Runnable exitAction;
     private final PickleSmash replacementMatch;
     private final int targetScore;
-    private int barangayOpponentIndex;
+    private final boolean cityLevel;
+    private final boolean provincialLevel;
+    private int opponentIndex;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
     private final Rectangle[] pauseMenuButtons = new Rectangle[4];
 
@@ -227,39 +230,63 @@ final class TrainingCourt {
     TrainingCourt(
             BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
             int barangayOpponentIndex) {
+        this(playerSprites, exitAction, targetScore, barangayOpponentIndex, false);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int opponentIndex, boolean cityLevel) {
+        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, false);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int opponentIndex, boolean cityLevel, boolean provincialLevel) {
         if (targetScore < 1) {
             throw new IllegalArgumentException("The match target score must be at least one.");
         }
+        if (cityLevel && provincialLevel) {
+            throw new IllegalArgumentException("A match cannot use two opponent levels.");
+        }
         this.targetScore = targetScore;
-        this.barangayOpponentIndex = barangayOpponentIndex;
-        if (barangayOpponentIndex > 0) {
-            if (barangayOpponentIndex == 1) {
-                BlueChibiOpponentSprites opponentSprites = BlueChibiOpponentSprites.load();
-                this.opponentIdleFrames = opponentSprites.idleFrames;
-                this.opponentWalkFrames = opponentSprites.walkFrames;
-                this.opponentReadyFrames = opponentSprites.readyFrames;
-                this.opponentSwingFrames = opponentSprites.hitFrames;
-                this.opponentSmashFrames = opponentSprites.smashFrames;
-                this.opponentServeFrames = opponentSprites.serveFrames;
-            } else if (barangayOpponentIndex == 2) {
-                BarangayOpponentSprites opponentSprites = BarangayOpponentSprites
+        this.cityLevel = cityLevel;
+        this.provincialLevel = provincialLevel;
+        this.opponentIndex = opponentIndex;
+        if (cityLevel) {
+            OpponentAnimationSprites opponentSprites = CityOpponentSprites.load(opponentIndex);
+            this.opponentIdleFrames = opponentSprites.idleFrames;
+            this.opponentWalkFrames = opponentSprites.walkFrames;
+            this.opponentReadyFrames = opponentSprites.readyFrames;
+            this.opponentSwingFrames = opponentSprites.hitFrames;
+            this.opponentSmashFrames = opponentSprites.smashFrames;
+            this.opponentServeFrames = opponentSprites.serveFrames;
+        } else if (provincialLevel) {
+            OpponentAnimationSprites opponentSprites =
+                    BarangayOpponentSprites.loadProvincial(opponentIndex);
+            this.opponentIdleFrames = opponentSprites.idleFrames;
+            this.opponentWalkFrames = opponentSprites.walkFrames;
+            this.opponentReadyFrames = opponentSprites.readyFrames;
+            this.opponentSwingFrames = opponentSprites.hitFrames;
+            this.opponentSmashFrames = opponentSprites.smashFrames;
+            this.opponentServeFrames = opponentSprites.serveFrames;
+        } else if (opponentIndex > 0) {
+            OpponentAnimationSprites opponentSprites;
+            if (opponentIndex == 1) {
+                opponentSprites = BarangayOpponentSprites
+                        .loadBlueChibi(BlueChibiOpponentSprites.load());
+            } else if (opponentIndex == 2) {
+                opponentSprites = BarangayOpponentSprites
                         .load("levels/barangay/pink_pickleball_character");
-                this.opponentIdleFrames = opponentSprites.idleFrames;
-                this.opponentWalkFrames = opponentSprites.walkFrames;
-                this.opponentReadyFrames = opponentSprites.readyFrames;
-                this.opponentSwingFrames = opponentSprites.hitFrames;
-                this.opponentSmashFrames = opponentSprites.smashFrames;
-                this.opponentServeFrames = opponentSprites.serveFrames;
             } else {
-                BarangayOpponentSprites opponentSprites = BarangayOpponentSprites
+                opponentSprites = BarangayOpponentSprites
                         .load("levels/barangay/chibi_paddle_game_animation");
-                this.opponentIdleFrames = opponentSprites.idleFrames;
-                this.opponentWalkFrames = opponentSprites.walkFrames;
-                this.opponentReadyFrames = opponentSprites.readyFrames;
-                this.opponentSwingFrames = opponentSprites.hitFrames;
-                this.opponentSmashFrames = opponentSprites.smashFrames;
-                this.opponentServeFrames = opponentSprites.serveFrames;
             }
+            this.opponentIdleFrames = opponentSprites.idleFrames;
+            this.opponentWalkFrames = opponentSprites.walkFrames;
+            this.opponentReadyFrames = opponentSprites.readyFrames;
+            this.opponentSwingFrames = opponentSprites.hitFrames;
+            this.opponentSmashFrames = opponentSprites.smashFrames;
+            this.opponentServeFrames = opponentSprites.serveFrames;
         } else {
             GameplayOpponentSprites opponentSprites = GameplayOpponentSprites.load();
             this.opponentIdleFrames = opponentSprites.idleFrames;
@@ -278,21 +305,30 @@ final class TrainingCourt {
             throw new IllegalArgumentException("An exit action is required.");
         }
         this.exitAction = exitAction;
-        this.replacementMatch = new PickleSmash(true, exitAction, barangayOpponentIndex);
+        this.replacementMatch = new PickleSmash(
+                true, exitAction, opponentIndex, cityLevel, provincialLevel);
     }
 
     boolean usesBarangayOpponentOne() {
-        return barangayOpponentIndex == 1;
+        return !cityLevel && opponentIndex == 1;
     }
 
     boolean usesBarangayOpponentIndex(int opponentIndex) {
-        return barangayOpponentIndex == opponentIndex;
+        return !cityLevel && this.opponentIndex == opponentIndex;
     }
 
-    void setBarangayOpponent(int opponentIndex) {
-        barangayOpponentIndex = opponentIndex;
+    boolean usesCityOpponentIndex(int opponentIndex) {
+        return cityLevel && this.opponentIndex == opponentIndex;
+    }
+
+    boolean usesProvincialOpponentIndex(int opponentIndex) {
+        return provincialLevel && this.opponentIndex == opponentIndex;
+    }
+
+    void setOpponentIndex(int opponentIndex) {
+        this.opponentIndex = opponentIndex;
         if (replacementMatch != null) {
-            replacementMatch.setBarangayOpponent(opponentIndex);
+            replacementMatch.setOpponentIndex(opponentIndex, cityLevel, provincialLevel);
         }
     }
 
@@ -424,26 +460,20 @@ final class TrainingCourt {
         }
         int code = event.getKeyCode();
         if (code == KeyEvent.VK_ESCAPE) {
-            if (state == State.ACTIVE) {
-                state = State.PAUSED;
-                hoveredPauseMenuOption = -1;
-                clearMovementKeys();
-            } else if (state == State.PAUSED) {
-                state = State.ACTIVE;
-                hoveredPauseMenuOption = -1;
-            } else {
-                exit();
-            }
+            exit();
             return;
         }
-        if (state != State.ACTIVE) {
-            return;
+        if (isMovementKey(code)) {
+            state = State.ACTIVE;
+            replacementMatch.keyPressed(event);
         }
-        if (code == KeyEvent.VK_W || code == KeyEvent.VK_UP) keyUp = true;
-        if (code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN) keyDown = true;
-        if (code == KeyEvent.VK_A || code == KeyEvent.VK_LEFT) keyLeft = true;
-        if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT) keyRight = true;
-        if (code == KeyEvent.VK_SHIFT) keyShift = true;
+    }
+
+    private boolean isMovementKey(int code) {
+        return code == KeyEvent.VK_W || code == KeyEvent.VK_UP
+                || code == KeyEvent.VK_S || code == KeyEvent.VK_DOWN
+                || code == KeyEvent.VK_A || code == KeyEvent.VK_LEFT
+                || code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT;
     }
 
     void keyReleased(KeyEvent event) {

@@ -190,7 +190,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
     private final Runnable exitAction;
-    private BarangayOpponentSprites barangayOpponentSprites;
+    private OpponentAnimationSprites opponentAnimationSprites;
 
     // ======================================================================
     // 3. SETUP
@@ -208,18 +208,25 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     PickleSmash(boolean embedded, Runnable exitAction, int barangayOpponentIndex) {
+        this(embedded, exitAction, barangayOpponentIndex, false);
+    }
+
+    PickleSmash(
+            boolean embedded, Runnable exitAction, int opponentIndex, boolean cityLevel) {
+        this(embedded, exitAction, opponentIndex, cityLevel, false);
+    }
+
+    PickleSmash(
+            boolean embedded, Runnable exitAction, int opponentIndex,
+            boolean cityLevel, boolean provincialLevel) {
         this.exitAction = exitAction;
-        if (barangayOpponentIndex == 1) {
-            this.barangayOpponentSprites = BarangayOpponentSprites
-                    .loadBlueChibi(BlueChibiOpponentSprites.load());
-        } else if (barangayOpponentIndex == 2) {
-            this.barangayOpponentSprites = BarangayOpponentSprites
-                    .load("levels/barangay/pink_pickleball_character");
-        } else if (barangayOpponentIndex == 3) {
-            this.barangayOpponentSprites = BarangayOpponentSprites
-                    .load("levels/barangay/chibi_paddle_game_animation");
+        if (cityLevel) {
+            this.opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
+        } else if (provincialLevel) {
+            this.opponentAnimationSprites =
+                    BarangayOpponentSprites.loadProvincial(opponentIndex);
         } else {
-            this.barangayOpponentSprites = null;
+            this.opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
         }
         setPreferredSize(new Dimension(1280, 720));
         setBackground(c("#09101d"));
@@ -247,18 +254,37 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
     }
 
-    void setBarangayOpponent(int opponentIndex) {
+    void setOpponentIndex(int opponentIndex, boolean cityLevel) {
+        setOpponentIndex(opponentIndex, cityLevel, false);
+    }
+
+    void setOpponentIndex(int opponentIndex, boolean cityLevel, boolean provincialLevel) {
+        if (cityLevel) {
+            opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
+            repaint();
+            return;
+        }
+        if (provincialLevel) {
+            opponentAnimationSprites = BarangayOpponentSprites.loadProvincial(opponentIndex);
+            repaint();
+            return;
+        }
+        opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
+        repaint();
+    }
+
+    private static OpponentAnimationSprites loadBarangayOpponent(int opponentIndex) {
         if (opponentIndex == 1) {
-            barangayOpponentSprites = BarangayOpponentSprites
+            return BarangayOpponentSprites
                     .loadBlueChibi(BlueChibiOpponentSprites.load());
         } else if (opponentIndex == 2) {
-            barangayOpponentSprites = BarangayOpponentSprites
+            return BarangayOpponentSprites
                     .load("levels/barangay/pink_pickleball_character");
         } else if (opponentIndex == 3) {
-            barangayOpponentSprites = BarangayOpponentSprites
+            return BarangayOpponentSprites
                     .load("levels/barangay/chibi_paddle_game_animation");
         }
-        repaint();
+        return null;
     }
 
     void setMatchScore(int you, int opponent) {
@@ -1450,7 +1476,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         fe(new Color(0, 0, 0, 107), pos.sx, pos.sy, 22 * s, 8 * s);
 
-        if (ch.swingTimer > 0 && (isPlayer || barangayOpponentSprites == null)) {
+        if (ch.swingTimer > 0 && (isPlayer || opponentAnimationSprites == null)) {
             double dir = isPlayer ? 1 : -1;
             g.setColor(ch.smashSwing ? c("#facc15") : c("#38bdf8"));
             g.setStroke(new BasicStroke((float) (4 * s)));
@@ -1459,7 +1485,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                     Math.toDegrees(0.9), -Math.toDegrees(1.8), Arc2D.OPEN));
         }
 
-        if (!isPlayer && barangayOpponentSprites != null) {
+        if (!isPlayer && opponentAnimationSprites != null) {
             BufferedImage sprite = getBarangayOpponentFrame(ch);
             double spriteHeight = 88 * s;
             double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
@@ -1516,26 +1542,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private BufferedImage getBarangayOpponentFrame(Actor ch) {
         if (ch.swingTimer > 0) {
             BufferedImage[] frames = ch.smashSwing
-                    ? barangayOpponentSprites.smashFrames
-                    : barangayOpponentSprites.hitFrames;
+                    ? opponentAnimationSprites.smashFrames
+                    : opponentAnimationSprites.hitFrames;
             int frame = Math.min(frames.length - 1,
                     (int) ((0.24 - Math.max(0, ch.swingTimer)) / 0.24 * frames.length));
             return frames[Math.max(0, frame)];
         }
         if (phase == Phase.SERVE_WAIT && "OPP".equals(server)) {
-            int frame = (int) (animTime * 8) % barangayOpponentSprites.serveFrames.length;
-            return barangayOpponentSprites.serveFrames[frame];
+            int frame = (int) (animTime * 8) % opponentAnimationSprites.serveFrames.length;
+            return opponentAnimationSprites.serveFrames[frame];
         }
         if (ch.walkCycle > 0) {
-            int frame = (int) (ch.walkCycle / (Math.PI / 2)) % barangayOpponentSprites.walkFrames.length;
-            return barangayOpponentSprites.walkFrames[frame];
+            int frame = (int) (ch.walkCycle / (Math.PI / 2)) % opponentAnimationSprites.walkFrames.length;
+            return opponentAnimationSprites.walkFrames[frame];
         }
         if (ball.active && "YOU".equals(lastHitBy)) {
-            int frame = (int) (animTime * 3) % barangayOpponentSprites.readyFrames.length;
-            return barangayOpponentSprites.readyFrames[frame];
+            int frame = (int) (animTime * 3) % opponentAnimationSprites.readyFrames.length;
+            return opponentAnimationSprites.readyFrames[frame];
         }
-        int frame = (int) (animTime * 2.4) % barangayOpponentSprites.idleFrames.length;
-        return barangayOpponentSprites.idleFrames[frame];
+        int frame = (int) (animTime * 2.4) % opponentAnimationSprites.idleFrames.length;
+        return opponentAnimationSprites.idleFrames[frame];
     }
 
     void drawPaddle(double px, double py, double angle, double s, String face, String edge) {

@@ -112,6 +112,8 @@ public class PickleSmashCityMap extends JPanel
     private Landmark activeDialogue = null;
     private volatile Scene currentScene = Scene.TOWN_MAP;
     private int selectedLevelRow = 2;
+    private int selectedProvincialOpponentIndex = 1;
+    private int selectedCityOpponentIndex = 1;
     private int selectedBarangayOpponentIndex = 1;
     private String selectedCourtBackgroundAsset;
     private TrainingCourt trainingCourt;
@@ -991,13 +993,30 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void enterTrainingCourt(String backgroundAssetName, int barangayOpponentIndex) {
+        enterTrainingCourt(backgroundAssetName, barangayOpponentIndex, false);
+    }
+
+    private void enterTrainingCourt(
+            String backgroundAssetName, int opponentIndex, boolean cityLevel) {
+        enterTrainingCourt(backgroundAssetName, opponentIndex, cityLevel, false);
+    }
+
+    private void enterTrainingCourt(
+            String backgroundAssetName, int opponentIndex,
+            boolean cityLevel, boolean provincialLevel) {
         clearMovementInput();
         closeDialogue();
+        adminVisible = false;
+        adminInput = "";
         if (trainingCourt == null
-                || !trainingCourt.usesBarangayOpponentIndex(barangayOpponentIndex)) {
+                || !(cityLevel
+                        ? trainingCourt.usesCityOpponentIndex(opponentIndex)
+                        : provincialLevel
+                                ? trainingCourt.usesProvincialOpponentIndex(opponentIndex)
+                                : trainingCourt.usesBarangayOpponentIndex(opponentIndex))) {
             trainingCourt = new TrainingCourt(
                     playerAnimationSprites, this::leaveTrainingCourt,
-                    11, barangayOpponentIndex);
+                    11, opponentIndex, cityLevel, provincialLevel);
         }
         trainingCourt.initialize(
                 backgroundAssetName,
@@ -1609,6 +1628,7 @@ public class PickleSmashCityMap extends JPanel
             }
             case "lock" -> {
                 AdminCommandState.opponentsUnlocked = false;
+                selectedCityOpponentIndex = 1;
                 selectedBarangayOpponentIndex = 1;
                 adminStatus = "Opponent locks restored.";
             }
@@ -1624,7 +1644,7 @@ public class PickleSmashCityMap extends JPanel
                         break;
                     }
                     if (trainingCourt != null) {
-                        trainingCourt.setBarangayOpponent(opponentIndex);
+                        trainingCourt.setOpponentIndex(opponentIndex);
                         adminStatus = "Opponent changed to " + opponentIndex + ".";
                     } else {
                         adminStatus = "Opponent switching requires an active match.";
@@ -1781,7 +1801,10 @@ public class PickleSmashCityMap extends JPanel
         for (int character = 0; character < centers.length; character++) {
             int centerX = centers[character];
             boolean locked = character > 0 && !AdminCommandState.opponentsUnlocked;
-            boolean selected = levelRow == 2 && selectedBarangayOpponentIndex == character + 1;
+            boolean selected = (levelRow == 0
+                    && selectedProvincialOpponentIndex == character + 1)
+                    || (levelRow == 1 && selectedCityOpponentIndex == character + 1)
+                    || (levelRow == 2 && selectedBarangayOpponentIndex == character + 1);
             int cardX = centerX - 56;
             int cardY = 145;
             g.setColor(new Color(0, 0, 0, 90));
@@ -1986,7 +2009,6 @@ public class PickleSmashCityMap extends JPanel
             adminVisible = !adminVisible;
             if (adminVisible) {
                 adminInput = "";
-                adminStatus = "Commands: unlock | opponent 1-3";
             }
             clearMovementInput();
             repaint();
@@ -1998,6 +2020,8 @@ public class PickleSmashCityMap extends JPanel
                 adminVisible = false;
             } else if (code == KeyEvent.VK_ENTER) {
                 executeAdminCommand(adminInput);
+                adminVisible = false;
+                adminInput = "";
             } else if (code == KeyEvent.VK_BACK_SPACE && !adminInput.isEmpty()) {
                 adminInput = adminInput.substring(0, adminInput.length() - 1);
             } else {
@@ -2138,14 +2162,32 @@ public class PickleSmashCityMap extends JPanel
             } else if (SwingUtilities.isLeftMouseButton(e)
                     && levelSelectionPlayButtonBounds.contains(e.getPoint())
                     && selectedCourtBackgroundAsset != null) {
-                enterTrainingCourt(selectedCourtBackgroundAsset,
-                        selectedLevelRow == 2 ? selectedBarangayOpponentIndex : 0);
-            } else if (SwingUtilities.isLeftMouseButton(e)
-                    && selectedLevelRow == 2
-                    && AdminCommandState.opponentsUnlocked) {
+                if (selectedLevelRow == 1) {
+                    enterTrainingCourt(
+                            selectedCourtBackgroundAsset, selectedCityOpponentIndex, true);
+                } else if (selectedLevelRow == 2) {
+                    enterTrainingCourt(
+                            selectedCourtBackgroundAsset, selectedBarangayOpponentIndex);
+                } else {
+                    enterTrainingCourt(
+                            selectedCourtBackgroundAsset,
+                            selectedProvincialOpponentIndex,
+                            false,
+                            true);
+                }
+            } else if (SwingUtilities.isLeftMouseButton(e)) {
                 int opponentIndex = getLevelSelectionCardAt(e.getPoint());
-                if (opponentIndex >= 0) {
-                    selectedBarangayOpponentIndex = opponentIndex + 1;
+                if (opponentIndex >= 0
+                        && (opponentIndex == 0 || AdminCommandState.opponentsUnlocked)) {
+                    if (selectedLevelRow == 1) {
+                        selectedCityOpponentIndex = opponentIndex + 1;
+                    } else {
+                        if (selectedLevelRow == 0) {
+                            selectedProvincialOpponentIndex = opponentIndex + 1;
+                        } else {
+                            selectedBarangayOpponentIndex = opponentIndex + 1;
+                        }
+                    }
                     repaint();
                 }
             }
