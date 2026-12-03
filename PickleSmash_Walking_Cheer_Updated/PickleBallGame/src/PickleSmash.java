@@ -1349,11 +1349,11 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         P farTop = courtToScreen(0, -HALF_WID, visualNetHeight);
         P nearTop = courtToScreen(0, HALF_WID, visualNetHeight);
         double farX = farGround.sx, nearX = nearGround.sx;
-        double farWidth = 40, nearWidth = 40;
+        double farWidth = 18, nearWidth = 18;
         double[] farTopLeft = {farX - farWidth, farTop.sy};
-        double[] nearTopRight = {nearX + nearWidth, nearTop.sy};
+        double[] nearTopRight = {nearX - nearWidth, nearTop.sy};
         double[] nearBottomRight = {nearX + nearWidth, nearGround.sy};
-        double[] farBottomLeft = {farX - farWidth, farGround.sy};
+        double[] farBottomLeft = {farX + farWidth, farGround.sy};
         poly(ca("#0f172a", 0.78),
                 farTopLeft[0], farTopLeft[1], nearTopRight[0], nearTopRight[1],
                 nearBottomRight[0], nearBottomRight[1], farBottomLeft[0], farBottomLeft[1]);
@@ -1382,9 +1382,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         double nearPostHalfWidth = 16 * 1.15 / 2;
         g.draw(new Line2D.Double(farTopLeft[0], farTopLeft[1],
                 farX - farPostHalfWidth, farTop.sy));
-        g.draw(new Line2D.Double(farBottomLeft[0], farBottomLeft[1],
-                farX - farPostHalfWidth, farGround.sy));
-        g.draw(new Line2D.Double(nearX + nearPostHalfWidth, nearTop.sy,
+        g.draw(new Line2D.Double(farX + farPostHalfWidth, farGround.sy,
+                farBottomLeft[0], farBottomLeft[1]));
+        g.draw(new Line2D.Double(nearX - nearPostHalfWidth, nearTop.sy,
                 nearTopRight[0], nearTopRight[1]));
         g.draw(new Line2D.Double(nearX + nearPostHalfWidth, nearGround.sy,
                 nearBottomRight[0], nearBottomRight[1]));

@@ -323,9 +323,6 @@ public class PickleSmashCityMap extends JPanel
             }
         }
 
-        levelSelectionCharacters[2][0] = BlueChibiOpponentSprites.load().idleFrames[0];
-        lockedLevelSelectionCharacters[2][0] =
-                createLockedOpponentSprite(levelSelectionCharacters[2][0]);
     }
 
     private BufferedImage createLockedOpponentSprite(BufferedImage source) {
