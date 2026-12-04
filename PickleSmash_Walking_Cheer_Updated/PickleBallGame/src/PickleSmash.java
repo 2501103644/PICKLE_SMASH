@@ -33,7 +33,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     enum Phase { SERVE_WAIT, SERVE_IN_FLIGHT, RALLY, POINT_PAUSE }
 
     static final String[][] RULE_CARDS = {
-            {"1. SIDE-OUT SCORING (TO 11)", "Only the SERVER can score! Games go to 11 (win by 2). If the server wins the rally: +1 point and switch sides. If the receiver wins: SIDE OUT (serve passes, no point)."},
+            {"1. RALLY SCORING (TO 11)", "The winner of every rally scores 1 point and serves next. Games go to 11 and must be won by 2 points."},
             {"2. CROSS-COURT SERVE", "Serve from behind the baseline. EVEN score (0,2,4..) = serve from the RIGHT; ODD (1,3,5..) = LEFT. The serve must land diagonally beyond the opponent's Kitchen line."},
             {"3. THE TWO-BOUNCE RULE", "The receiver MUST let the serve bounce once. Then the server MUST let the return bounce once. After that, volleys or bounce shots are both allowed."},
             {"4. NON-VOLLEY ZONE (KITCHEN)", "The 7-ft zone by the net is the KITCHEN. You CANNOT volley while standing in it or touching its line. Stepping in to hit a ball that already bounced is legal."},
@@ -113,7 +113,6 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             later(100, () -> tone(659.25, "square", 0.11, 0.15));
             later(200, () -> tone(783.99, "square", 0.22, 0.16));
         }
-        void sideOut() { tone(440, "triangle", 0.12, 0.16); later(120, () -> tone(349.23, "triangle", 0.2, 0.16)); }
         void winMatch() {
             double[] notes = {523.25, 659.25, 783.99, 1046.5};
             for (int i = 0; i < notes.length; i++) { final double nn = notes[i]; later(i * 130, () -> tone(nn, "square", 0.18, 0.18)); }
@@ -186,12 +185,17 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     boolean modalVisible = true, showRules = false, showPauseRules = false, youWon = false;
     double gameOverTimer = 0;
     double victoryCelebrationTimer = 0;
+    private double playerShotAnimationTime;
+    private double playerShotAnimationDuration;
+    private boolean playerShotAnimationSmash;
 
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
     private final Map<BufferedImage, Rectangle> spriteContentBounds = new IdentityHashMap<>();
     private final Runnable exitAction;
     private BufferedImage[][][] playerAnimationSprites;
+    private BufferedImage[] playerHitAnimationFrames;
+    private BufferedImage[] playerSmashAnimationFrames;
     private OpponentAnimationSprites opponentAnimationSprites;
     private final Runnable continueAction;
     private final Runnable matchWonAction;
@@ -296,6 +300,15 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         playerAnimationSprites = sprites;
     }
 
+    void setPlayerShotAnimationFrames(BufferedImage[] hitFrames, BufferedImage[] smashFrames) {
+        if (hitFrames == null || hitFrames.length == 0
+                || smashFrames == null || smashFrames.length == 0) {
+            throw new IllegalArgumentException("Player hit and smash animation frames are required.");
+        }
+        playerHitAnimationFrames = hitFrames;
+        playerSmashAnimationFrames = smashFrames;
+    }
+
     private static OpponentAnimationSprites loadBarangayOpponent(int opponentIndex) {
         if (opponentIndex == 1) {
             return BarangayOpponentSprites
@@ -313,6 +326,24 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     void setMatchScore(int you, int opponent) {
         scoreYou = Math.max(0, you);
         scoreOpp = Math.max(0, opponent);
+        repaint();
+    }
+
+    void forcePlayerWin() {
+        if (mode == Mode.GAMEOVER) return;
+
+        scoreYou = Math.max(11, scoreOpp + 2);
+        mode = Mode.GAMEOVER;
+        modalVisible = false;
+        gameOverTimer = 0.9;
+        ball.active = false;
+        youWon = true;
+        sfx.winMatch();
+        startVictoryCelebration();
+        if (matchWonAction != null) matchWonAction.run();
+        bannerText = "CHAMPION! YOU WIN!";
+        statusText = "ADMIN COMMAND: MATCH WON";
+        ruleHintText = "YOU WON THE MATCH.";
         repaint();
     }
 
@@ -400,24 +431,18 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         phaseTimer = 1.9;
         ball.active = false;
 
-        boolean serverWon = rallyWinner.equals(server);
-        if (serverWon) {
-            if (server.equals("YOU")) {
-                scoreYou++; sfx.pointWon(); crowdCheerTimer = 1.8;
-                bannerText = "POINT YOU! (" + reason + ")";
-            } else {
-                scoreOpp++; sfx.fault();
-                bannerText = "POINT OPP! (" + reason + ")";
-            }
-            statusText = "POINT TO " + server + ". " + reason;
-            ruleHintText = server + " SCORES 1 POINT AND SERVES AGAIN.";
+        if ("YOU".equals(rallyWinner)) {
+            scoreYou++;
+            crowdCheerTimer = 1.8;
+            bannerText = "POINT YOU! (" + reason + ")";
         } else {
-            server = server.equals("YOU") ? "OPP" : "YOU";
-            sfx.sideOut();
-            bannerText = "SIDE OUT! (" + reason + ")";
-            statusText = "SIDE OUT - NO POINT. " + server + " TO SERVE";
-            ruleHintText = "NO POINT. SERVE PASSES TO " + server + ".";
+            scoreOpp++;
+            bannerText = "POINT OPP! (" + reason + ")";
         }
+        server = rallyWinner;
+        sfx.pointWon();
+        statusText = "POINT TO " + rallyWinner + ". " + reason;
+        ruleHintText = rallyWinner + " SCORES 1 POINT AND SERVES NEXT.";
 
         if ((scoreYou >= 11 || scoreOpp >= 11) && Math.abs(scoreYou - scoreOpp) >= 2) {
             mode = Mode.GAMEOVER;
@@ -468,6 +493,11 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         player.swingTimer = 0.30;
         player.smashSwing = smash;
+        if (phase != Phase.SERVE_WAIT || !server.equals("YOU")) {
+            playerShotAnimationTime = 0;
+            playerShotAnimationDuration = smash ? 0.9 : 0.42;
+            playerShotAnimationSmash = smash;
+        }
 
         // A) Player serving
         if (phase == Phase.SERVE_WAIT && server.equals("YOU")) {
@@ -670,6 +700,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     // ======================================================================
     void update(double dt) {
         animTime += dt;
+        if (playerShotAnimationTime < playerShotAnimationDuration) {
+            playerShotAnimationTime = Math.min(
+                    playerShotAnimationDuration, playerShotAnimationTime + dt);
+        }
         if (victoryCelebrationTimer > 0) {
             victoryCelebrationTimer = Math.max(0, victoryCelebrationTimer - dt);
             for (VictoryConfetti piece : victoryConfetti) {
@@ -901,6 +935,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     void resetMatch() {
         scoreYou = 0; scoreOpp = 0; server = "YOU";
         victoryCelebrationTimer = 0;
+        playerShotAnimationTime = 0;
+        playerShotAnimationDuration = 0;
+        playerShotAnimationSmash = false;
         victoryConfetti.clear();
         prepareServe();
     }
@@ -1496,10 +1533,14 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         double s = pos.scale * 1.18;
         double bob = Math.abs(Math.sin(ch.walkCycle)) * 4 * s;
         double cx = pos.sx, cy = pos.sy - bob;
+        BufferedImage playerShotSprite = isPlayer && playerAnimationSprites != null
+                ? getPlayerShotAnimationFrame()
+                : null;
 
         fe(new Color(0, 0, 0, 107), pos.sx, pos.sy, 22 * s, 8 * s);
 
-        if (ch.swingTimer > 0 && (isPlayer || opponentAnimationSprites == null)) {
+        if (ch.swingTimer > 0 && (isPlayer || opponentAnimationSprites == null)
+                && playerShotSprite == null) {
             double dir = isPlayer ? 1 : -1;
             g.setColor(ch.smashSwing ? c("#facc15") : c("#38bdf8"));
             g.setStroke(new BasicStroke((float) (4 * s)));
@@ -1536,6 +1577,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
 
         if (isPlayer && playerAnimationSprites != null) {
+            if (playerShotSprite != null) {
+                drawPlayerShotAnimation(playerShotSprite, cx, cy, s);
+                return;
+            }
             boolean walking = ch.walkCycle > 0 && (kRight() || kUp() || kDown());
             BufferedImage[] frames = playerAnimationSprites[walking ? 1 : 0][3];
             int frame = walking
@@ -1592,6 +1637,48 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             fr("#ffffff", cx + 15 * s, cy - 65 * s, 7 * s, 4 * s);
         }
         g.setTransform(saved);
+    }
+
+    private BufferedImage getPlayerShotAnimationFrame() {
+        if (playerShotAnimationDuration <= 0
+                || playerShotAnimationTime >= playerShotAnimationDuration) {
+            return null;
+        }
+        BufferedImage[] frames = playerShotAnimationSmash
+                ? playerSmashAnimationFrames
+                : playerHitAnimationFrames;
+        if (frames == null || frames.length == 0) {
+            return null;
+        }
+        int frame = Math.min(frames.length - 1, (int) (playerShotAnimationTime / 0.09));
+        return frames[frame];
+    }
+
+    private void drawPlayerShotAnimation(
+            BufferedImage sprite, double centerX, double centerY, double scale) {
+        BufferedImage referenceSprite = playerAnimationSprites[0][3][0];
+        Rectangle referenceBounds = getSpriteContentBounds(referenceSprite);
+        Rectangle shotBounds = getSpriteContentBounds(sprite);
+        Rectangle standingShotBounds = getSpriteContentBounds(playerSmashAnimationFrames[0]);
+
+        double referenceHeight = 88 * scale;
+        double visiblePlayerHeight = referenceHeight
+                * referenceBounds.height / (double) referenceSprite.getHeight();
+        double spriteScale = visiblePlayerHeight / standingShotBounds.height;
+        double spriteHeight = sprite.getHeight() * spriteScale;
+        double spriteWidth = sprite.getWidth() * spriteScale;
+        double playerBaseline = centerY - referenceHeight
+                + referenceHeight * (referenceBounds.y + referenceBounds.height)
+                        / referenceSprite.getHeight();
+        double spriteY = playerBaseline
+                - spriteScale * (shotBounds.y + shotBounds.height);
+
+        g.drawImage(sprite,
+                (int) Math.round(centerX - spriteWidth / 2),
+                (int) Math.round(spriteY),
+                (int) Math.round(spriteWidth),
+                (int) Math.round(spriteHeight),
+                null);
     }
 
     private Rectangle getSpriteContentBounds(BufferedImage sprite) {

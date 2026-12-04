@@ -9,6 +9,8 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 
 final class TrainingCourt {
     private enum Side {
@@ -213,6 +215,11 @@ final class TrainingCourt {
     private static final int NORMAL_HIT_FRAME_COUNT = 4;
     private static final int NORMAL_HIT_IMPACT_FRAME = 2;
     private static final int SMASH_IMPACT_FRAME = 7;
+    private static final int SMASH_SHEET_REFERENCE_WIDTH = 1774;
+    // Centers of each pose in the supplied strip; assigning whole shapes avoids slicing frame edges.
+    private static final int[] SMASH_FRAME_CENTERS = {
+            102, 312, 522, 746, 983, 1209, 1440, 1667
+    };
 
     TrainingCourt(BufferedImage[][][] playerSprites, Runnable exitAction) {
         this(playerSprites, exitAction, DEFAULT_TARGET_SCORE);
@@ -319,6 +326,7 @@ final class TrainingCourt {
                 true, exitAction, opponentIndex, cityLevel, provincialLevel,
                 continueAction, matchWonAction);
         this.replacementMatch.setPlayerAnimationSprites(this.playerSprites);
+        this.replacementMatch.setPlayerShotAnimationFrames(this.normalHitFrames, this.smashFrames);
     }
 
     boolean usesBarangayOpponentOne() {
@@ -348,6 +356,10 @@ final class TrainingCourt {
         if (replacementMatch != null) {
             replacementMatch.setMatchScore(you, opponent);
         }
+    }
+
+    void forcePlayerWin() {
+        replacementMatch.forcePlayerWin();
     }
 
     int getOpponentIndex() {
@@ -1885,31 +1897,120 @@ final class TrainingCourt {
     }
 
     private static BufferedImage[] loadSmashFrames(BufferedImage sheet) {
-        int frameCount = 8;
+        int frameCount = SMASH_FRAME_CENTERS.length;
         int sheetWidth = sheet.getWidth();
-        int frameWidth = (sheetWidth + frameCount - 1) / frameCount;
         int top = (int) Math.round(sheet.getHeight() * 0.34);
         int bottom = (int) Math.round(sheet.getHeight() * 0.76);
-        if (frameWidth == 0 || bottom <= top) {
+        if (sheetWidth == 0 || bottom <= top) {
             throw new IllegalStateException("The smash animation sprite sheet has invalid dimensions.");
         }
 
-        BufferedImage[] frames = new BufferedImage[frameCount];
-        for (int column = 0; column < frames.length; column++) {
-            int left = (int) Math.round((double) column * sheetWidth / frameCount);
-            int right = (int) Math.round((double) (column + 1) * sheetWidth / frameCount);
-            int cellWidth = right - left;
-            if (cellWidth <= 0) {
-                throw new IllegalStateException("The smash animation sprite sheet has invalid frame boundaries.");
+        BufferedImage transparentSheet = OpponentIdleSprites.removeConnectedCheckerboard(sheet);
+        int frameHeight = bottom - top;
+        int[] pixels = transparentSheet.getRGB(
+                0, top, sheetWidth, frameHeight, null, 0, sheetWidth);
+        int[] componentLabels = new int[pixels.length];
+        int[] queue = new int[pixels.length];
+        int[] frameCenters = new int[frameCount];
+        for (int i = 0; i < frameCount; i++) {
+            frameCenters[i] = (int) Math.round(
+                    (double) SMASH_FRAME_CENTERS[i] * sheetWidth / SMASH_SHEET_REFERENCE_WIDTH);
+        }
+
+        List<SmashFrameComponent> components = new ArrayList<>();
+        for (int start = 0; start < pixels.length; start++) {
+            if ((pixels[start] >>> 24) == 0 || componentLabels[start] != 0) continue;
+
+            int componentId = components.size() + 1;
+            int head = 0;
+            int tail = 0;
+            int minX = sheetWidth;
+            int maxX = -1;
+            long totalX = 0;
+            int pixelCount = 0;
+            queue[tail++] = start;
+            componentLabels[start] = componentId;
+
+            while (head < tail) {
+                int index = queue[head++];
+                int x = index % sheetWidth;
+                int y = index / sheetWidth;
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                totalX += x;
+                pixelCount++;
+
+                for (int yOffset = -1; yOffset <= 1; yOffset++) {
+                    int neighborY = y + yOffset;
+                    if (neighborY < 0 || neighborY >= frameHeight) continue;
+                    for (int xOffset = -1; xOffset <= 1; xOffset++) {
+                        if (xOffset == 0 && yOffset == 0) continue;
+                        int neighborX = x + xOffset;
+                        if (neighborX < 0 || neighborX >= sheetWidth) continue;
+                        int neighbor = neighborY * sheetWidth + neighborX;
+                        if ((pixels[neighbor] >>> 24) == 0 || componentLabels[neighbor] != 0) continue;
+                        componentLabels[neighbor] = componentId;
+                        queue[tail++] = neighbor;
+                    }
+                }
             }
 
-            BufferedImage cell = sheet.getSubimage(left, top, cellWidth, bottom - top);
-            BufferedImage cleanedCell = OpponentIdleSprites.removeConnectedCheckerboard(cell);
-            BufferedImage frame = new BufferedImage(frameWidth, bottom - top, BufferedImage.TYPE_INT_ARGB);
-            frame.getRaster().setRect((frameWidth - cellWidth) / 2, 0, cleanedCell.getRaster());
-            frames[column] = frame;
+            int frameIndex = findNearestSmashFrame(totalX / (double) pixelCount, frameCenters);
+            components.add(new SmashFrameComponent(frameIndex, minX, maxX));
+        }
+        if (components.isEmpty()) {
+            throw new IllegalStateException("The smash animation sprite sheet contains no visible frames.");
+        }
+
+        int maxDistanceFromFrameCenter = 0;
+        for (SmashFrameComponent component : components) {
+            int centerX = frameCenters[component.frameIndex];
+            maxDistanceFromFrameCenter = Math.max(maxDistanceFromFrameCenter,
+                    Math.max(centerX - component.minX, component.maxX - centerX));
+        }
+        int frameWidth = maxDistanceFromFrameCenter * 2 + 9;
+        BufferedImage[] frames = new BufferedImage[frameCount];
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = new BufferedImage(frameWidth, frameHeight, BufferedImage.TYPE_INT_ARGB);
+        }
+
+        for (int index = 0; index < pixels.length; index++) {
+            int componentId = componentLabels[index];
+            if (componentId == 0) continue;
+            int x = index % sheetWidth;
+            int frameIndex = components.get(componentId - 1).frameIndex;
+            int frameX = frameWidth / 2 + x - frameCenters[frameIndex];
+            if (frameX < 0 || frameX >= frameWidth) {
+                throw new IllegalStateException("A smash animation frame extends beyond its crop bounds.");
+            }
+            frames[frameIndex].setRGB(frameX, index / sheetWidth, pixels[index]);
         }
         return frames;
+    }
+
+    private static int findNearestSmashFrame(double centerX, int[] frameCenters) {
+        int nearestFrame = 0;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < frameCenters.length; i++) {
+            double distance = Math.abs(centerX - frameCenters[i]);
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearestFrame = i;
+            }
+        }
+        return nearestFrame;
+    }
+
+    private static final class SmashFrameComponent {
+        final int frameIndex;
+        final int minX;
+        final int maxX;
+
+        SmashFrameComponent(int frameIndex, int minX, int maxX) {
+            this.frameIndex = frameIndex;
+            this.minX = minX;
+            this.maxX = maxX;
+        }
     }
 
     private static double clamp(double value, double minimum, double maximum) {
