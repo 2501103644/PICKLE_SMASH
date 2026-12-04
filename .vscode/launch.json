@@ -3,6 +3,13 @@
   "configurations": [
     {
       "type": "java",
+      "name": "PickleSmashCityMap",
+      "request": "launch",
+      "mainClass": "PickleSmashCityMap",
+      "projectName": "PickleSmash_Walking_Cheer_Updated_e10c2c9d"
+    },
+    {
+      "type": "java",
       "name": "Run Pickle Smash",
       "request": "launch",
       "mainClass": "Main",

@@ -2462,11 +2462,18 @@ public class PickleSmashCityMap extends JPanel
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.mouseReleased();
+        }
         isDraggingCam = false;
     }
 
     @Override
     public void mouseDragged(MouseEvent e) {
+        if (currentScene == Scene.TRAINING_COURT) {
+            trainingCourt.mouseDragged(e.getX(), e.getY(), getWidth(), getHeight());
+            return;
+        }
         if (isDraggingCam) {
             double dx = (e.getX() - lastMouseX) / camZoom;
             double dy = (e.getY() - lastMouseY) / camZoom;
