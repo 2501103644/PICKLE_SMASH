@@ -128,8 +128,8 @@ final class BarangayOpponentSprites extends OpponentAnimationSprites {
         } else {
             removeAnimationLabels(transparentSheet);
         }
-        int[][][] frameBounds = new int[0][][];
-        int[][] frameBoundaries = new int[0][];
+        int[][][] frameBounds = null;
+        int[][] frameBoundaries = null;
         if (assetName.endsWith("pink_pickleball_character")) {
             frameBounds = PINK_FRAME_BOUNDS;
         } else if (assetName.endsWith("chibi_paddle_game_animation")) {
@@ -209,6 +209,11 @@ final class BarangayOpponentSprites extends OpponentAnimationSprites {
                 sheet.setRGB(x, y, sheet.getRGB(x, y) & 0x00FFFFFF);
             }
         }
+    }
+
+    private static BufferedImage cropCenteredFrame(
+            BufferedImage sheet, int left, int right, int top, int bottom) {
+        return cropCenteredFrame(sheet, left, right, top, bottom, false);
     }
 
     private static BufferedImage cropCenteredFrame(
