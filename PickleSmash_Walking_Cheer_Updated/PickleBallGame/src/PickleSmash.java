@@ -26,8 +26,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     static final double HALF_LEN = 22, HALF_WID = 10, KITCHEN = 7, NET_H = 3.0;
 
-    static final double P_CENTER_X = 640, P_TOP_Y = 486, P_BOT_Y = 646,
-            P_TOP_HALF_W = 455, P_BOT_HALF_W = 590, P_HEIGHT_SCALE = 16;
+    static final double P_CENTER_X = 640, P_TOP_Y = 463, P_BOT_Y = 620,
+            P_TOP_HALF_W = 408, P_BOT_HALF_W = 582, P_HEIGHT_SCALE = 16;
 
     enum Mode { MENU, PLAYING, PAUSED, GAMEOVER }
     enum Phase { SERVE_WAIT, SERVE_IN_FLIGHT, RALLY, POINT_PAUSE }
@@ -191,6 +191,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
+    private final BufferedImage backgroundImage;
     private final Map<BufferedImage, Rectangle> spriteContentBounds = new IdentityHashMap<>();
     private final Runnable exitAction;
     private BufferedImage[][][] playerAnimationSprites;
@@ -234,6 +235,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             boolean embedded, Runnable exitAction, int opponentIndex,
             boolean cityLevel, boolean provincialLevel,
             Runnable continueAction, Runnable matchWonAction) {
+        this.backgroundImage = AssetLoader.loadImage("trainingcourt");
+        if (backgroundImage == null) {
+            throw new IllegalStateException("Could not load assets/trainingcourt.png");
+        }
         this.exitAction = exitAction;
         this.continueAction = continueAction;
         this.matchWonAction = matchWonAction;
@@ -1219,13 +1224,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         g.scale(s, s);
         g.setClip(0, 0, VW, VH);
 
-        drawSkyAndClouds();
-        drawCitySkyline();
-        drawBackgroundTrees();
-        drawBarangayHall();
-        drawFenceAndStreetlamps();
-        drawCourtSurface();
-        drawBleachers();
+        drawBackgroundImage();
+        drawCourtEffects();
+        drawNetAboveCourt();
         drawEntitiesSorted();
         drawCalloutPopups();
 
@@ -1370,14 +1371,30 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         fr("#fef9c3", lx - 6, topY + 25, 12, 16);
     }
 
-    void drawCourtSurface() {
-        fr("#c24136", 0, 442, VW, VH - 442);
-        fr("#a83228", 0, 442, VW, 18);
+    private void drawBackgroundImage() {
+        g.drawImage(backgroundImage, 0, 0, VW, VH, null);
+    }
 
-        P fl = courtToScreen(-HALF_LEN, -HALF_WID), fr_ = courtToScreen(HALF_LEN, -HALF_WID),
-                br = courtToScreen(HALF_LEN, HALF_WID), bl = courtToScreen(-HALF_LEN, HALF_WID);
+    private void drawNetAboveCourt() {
+        // Restore the baked-in net after translucent court highlights are drawn.
+        double left = 0.47;
+        double right = 0.53;
+        double top = 0.49;
+        double bottom = 0.91;
+        g.drawImage(
+                backgroundImage,
+                (int) (VW * left), (int) (VH * top),
+                (int) (VW * right), (int) (VH * bottom),
+                (int) (backgroundImage.getWidth() * left),
+                (int) (backgroundImage.getHeight() * top),
+                (int) (backgroundImage.getWidth() * right),
+                (int) (backgroundImage.getHeight() * bottom),
+                null);
+    }
 
-        poly("#0b63ce", fl.sx, fl.sy, fr_.sx, fr_.sy, br.sx, br.sy, bl.sx, bl.sy);
+    void drawCourtEffects() {
+        P fl = courtToScreen(-HALF_LEN, -HALF_WID);
+        P bl = courtToScreen(-HALF_LEN, HALF_WID);
 
         P klFar = courtToScreen(-KITCHEN, -HALF_WID), krFar = courtToScreen(KITCHEN, -HALF_WID),
                 krNear = courtToScreen(KITCHEN, HALF_WID), klNear = courtToScreen(-KITCHEN, HALF_WID);
@@ -1404,18 +1421,6 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             double pulse = 0.16 + Math.sin(animTime * 6) * 0.08;
             poly(ca("#facc15", pulse), p1.sx, p1.sy, p2.sx, p2.sy, p3.sx, p3.sy, p4.sx, p4.sy);
         }
-
-        // Lines
-        g.setColor(Color.WHITE); g.setStroke(new BasicStroke(4.5f));
-        g.draw(path(fl.sx, fl.sy, fr_.sx, fr_.sy, br.sx, br.sy, bl.sx, bl.sy));
-        g.draw(new Line2D.Double(klFar.sx, klFar.sy, klNear.sx, klNear.sy));
-        g.draw(new Line2D.Double(krFar.sx, krFar.sy, krNear.sx, krNear.sy));
-
-        P a = courtToScreen(-HALF_LEN, 0), b = courtToScreen(-KITCHEN, 0),
-                cc = courtToScreen(KITCHEN, 0), d = courtToScreen(HALF_LEN, 0);
-        g.draw(new Line2D.Double(a.sx, a.sy, b.sx, b.sy));
-        g.draw(new Line2D.Double(cc.sx, cc.sy, d.sx, d.sy));
-
     }
 
     void drawBleachers() { drawSideBleacher(true); drawSideBleacher(false); }
@@ -1448,7 +1453,6 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void drawEntitiesSorted() {
-        drawNet();
         List<Object[]> list = new ArrayList<>();
         list.add(new Object[]{"P", player.y});
         list.add(new Object[]{"O", opponent.y});
@@ -1461,71 +1465,6 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 default: drawBall();
             }
         }
-    }
-
-    void drawNet() {
-        double visualNetHeight = NET_H * 1.7;
-        P farGround = courtToScreen(0, -HALF_WID, 0);
-        P nearGround = courtToScreen(0, HALF_WID, 0);
-        P farTop = courtToScreen(0, -HALF_WID, visualNetHeight);
-        P nearTop = courtToScreen(0, HALF_WID, visualNetHeight);
-        double farX = farGround.sx, nearX = nearGround.sx;
-        double farWidth = 18, nearWidth = 18;
-        double[] farTopLeft = {farX - farWidth, farTop.sy};
-        double[] nearTopRight = {nearX - nearWidth, nearTop.sy};
-        double[] nearBottomRight = {nearX + nearWidth, nearGround.sy};
-        double[] farBottomLeft = {farX + farWidth, farGround.sy};
-        poly(ca("#0f172a", 0.78),
-                farTopLeft[0], farTopLeft[1], nearTopRight[0], nearTopRight[1],
-                nearBottomRight[0], nearBottomRight[1], farBottomLeft[0], farBottomLeft[1]);
-
-        g.setColor(new Color(226, 232, 240, 190));
-        g.setStroke(new BasicStroke(1.5f));
-        for (int i = 1; i < 8; i++) {
-            double t = i / 8.0;
-            double[] top = interpolate(farTopLeft, nearTopRight, t);
-            double[] bottom = interpolate(farBottomLeft, nearBottomRight, t);
-            g.draw(new Line2D.Double(top[0], top[1], bottom[0], bottom[1]));
-        }
-        for (int i = 1; i < 7; i++) {
-            double t = i / 7.0;
-            double[] far = interpolate(farTopLeft, farBottomLeft, t);
-            double[] near = interpolate(nearTopRight, nearBottomRight, t);
-            g.draw(new Line2D.Double(far[0], far[1], near[0], near[1]));
-        }
-        g.setColor(Color.WHITE);
-        g.setStroke(new BasicStroke(4.5f));
-        g.draw(new Line2D.Double(farTopLeft[0], farTopLeft[1], nearTopRight[0], nearTopRight[1]));
-        g.setStroke(new BasicStroke(3));
-        g.draw(new Line2D.Double(farBottomLeft[0], farBottomLeft[1],
-                nearBottomRight[0], nearBottomRight[1]));
-        double farPostHalfWidth = 16 * 0.85 / 2;
-        double nearPostHalfWidth = 16 * 1.15 / 2;
-        g.draw(new Line2D.Double(farTopLeft[0], farTopLeft[1],
-                farX - farPostHalfWidth, farTop.sy));
-        g.draw(new Line2D.Double(farX + farPostHalfWidth, farGround.sy,
-                farBottomLeft[0], farBottomLeft[1]));
-        g.draw(new Line2D.Double(nearX - nearPostHalfWidth, nearTop.sy,
-                nearTopRight[0], nearTopRight[1]));
-        g.draw(new Line2D.Double(nearX + nearPostHalfWidth, nearGround.sy,
-                nearBottomRight[0], nearBottomRight[1]));
-
-        drawNetPost(farX, farGround.sy, farTop.sy, 0.85);
-        drawNetPost(nearX, nearGround.sy, nearTop.sy, 1.15);
-    }
-
-    double[] interpolate(double[] from, double[] to, double t) {
-        return new double[] {
-                from[0] + (to[0] - from[0]) * t,
-                from[1] + (to[1] - from[1]) * t
-        };
-    }
-
-    void drawNetPost(double x, double yBot, double yTop, double s) {
-        double w = 16 * s;
-        fr("#0f172a", x - w / 2 - 2, yTop - 4, w + 4, yBot - yTop + 8);
-        fr("#1d4ed8", x - w / 2, yTop - 2, w, yBot - yTop + 4);
-        fr("#60a5fa", x - w / 2 + 2, yTop - 2, 4 * s, yBot - yTop + 4);
     }
 
     void drawCharacter(Actor ch, boolean isPlayer) {

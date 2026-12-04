@@ -31,6 +31,7 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/court_background.png` — city pickleball court background.
+- `assets/trainingcourt.png` — full training-court background used by `PickleSmash`.
 - `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — court backgrounds used by Coach Crizy, Coach Jay, and Coach Z, respectively.
 - `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
