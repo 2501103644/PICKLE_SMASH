@@ -400,14 +400,14 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 scoreOpp++; sfx.fault();
                 bannerText = "POINT OPP! (" + reason + ")";
             }
-            statusText = reason;
-            ruleHintText = server + " SCORES & SWITCHES SERVICE SIDE!";
+            statusText = "POINT TO " + server + ". " + reason;
+            ruleHintText = server + " SCORES 1 POINT AND SERVES AGAIN.";
         } else {
             server = server.equals("YOU") ? "OPP" : "YOU";
             sfx.sideOut();
             bannerText = "SIDE OUT! (" + reason + ")";
-            statusText = "SIDE OUT - " + server + " TO SERVE";
-            ruleHintText = "SIDE-OUT RULE: ONLY THE SERVER CAN SCORE POINTS";
+            statusText = "SIDE OUT - NO POINT. " + server + " TO SERVE";
+            ruleHintText = "NO POINT. SERVE PASSES TO " + server + ".";
         }
 
         if ((scoreYou >= 11 || scoreOpp >= 11) && Math.abs(scoreYou - scoreOpp) >= 2) {
@@ -977,15 +977,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             double x = (VW - width) / 2, y = (VH - height) / 2;
             panel.setRect(x, y, width, height);
             for (Rectangle2D.Double button : diffBtns) button.setRect(0, 0, 0, 0);
-            if (youWon) {
-                double buttonWidth = 190, gap = 20, buttonsWidth = buttonWidth * 2 + gap;
-                double buttonsX = x + (width - buttonsWidth) / 2;
-                btnHome.setRect(buttonsX, y + 164, buttonWidth, 44);
-                btnPlay.setRect(buttonsX + buttonWidth + gap, y + 164, buttonWidth, 44);
-            } else {
-                btnHome.setRect(0, 0, 0, 0);
-                btnPlay.setRect(x + (width - 220) / 2, y + 164, 220, 44);
-            }
+            double buttonWidth = 190, gap = 20, buttonsWidth = buttonWidth * 2 + gap;
+            double buttonsX = x + (width - buttonsWidth) / 2;
+            btnHome.setRect(buttonsX, y + 164, buttonWidth, 44);
+            btnPlay.setRect(buttonsX + buttonWidth + gap, y + 164, buttonWidth, 44);
             btnRestart.setRect(0, 0, 0, 0);
             btnRules.setRect(0, 0, 0, 0);
             btnSound.setRect(0, 0, 0, 0);
@@ -1061,7 +1056,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             }
             if (mode == Mode.GAMEOVER) {
                 layoutMenu();
-                if (youWon && btnHome.contains(v)) {
+                if (btnHome.contains(v)) {
                     if (exitAction != null) exitAction.run();
                     else openModal(Mode.MENU);
                 } else if (btnPlay.contains(v)) {
@@ -1737,7 +1732,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 ? "CONTINUE"
                 : mode == Mode.MENU ? "PLAY MATCH" : mode == Mode.PAUSED ? "RESUME MATCH" : "PLAY AGAIN";
         retroBtn(btnPlay, startLabel, "#15803d", "#fde047", Color.WHITE);
-        if (gameOver && youWon) retroBtn(btnHome, "HOME", "#1e3a8a", "#eab308", Color.WHITE);
+        if (gameOver) retroBtn(btnHome, "HOME", "#1e3a8a", "#eab308", Color.WHITE);
         if (!gameOver) {
             if (mode == Mode.PAUSED) retroBtn(btnRestart, "RESTART MATCH", "#1e3a8a", "#eab308", Color.WHITE);
             retroBtn(btnRules, showRules ? "HIDE RULES" : "OFFICIAL PICKLEBALL RULES",
@@ -1774,6 +1769,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                     (int) centerX, (int) panel.y + 108, 2, 1, c("#38bdf8"));
             PickleBallHomeScreen.PixelFont.drawCentered(
                     g, "KEEP TRAINING!", (int) centerX, (int) panel.y + 137, 2, 1, c("#cbd5e1"));
+            drawResultButton(btnHome, "HOME", "#1e3a8a", "#eab308");
             drawResultButton(btnPlay, "PLAY AGAIN", "#1e3a8a", "#eab308");
         }
     }
