@@ -194,14 +194,21 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private final Map<BufferedImage, Rectangle> spriteContentBounds = new IdentityHashMap<>();
     private final Runnable exitAction;
     private BufferedImage[][][] playerAnimationSprites;
+    private BufferedImage[][][] basePlayerAnimationSprites;
+    private BufferedImage[][][] customPlayerAnimationSprites;
     private BufferedImage[] playerHitAnimationFrames;
     private BufferedImage[] playerSmashAnimationFrames;
     private OpponentAnimationSprites opponentAnimationSprites;
+    private OpponentAnimationSprites baseOpponentAnimationSprites;
+    private GameplayOpponentSprites customOpponentAnimationSprites;
     private final Runnable continueAction;
     private final Runnable matchWonAction;
     private final MatchLayoutStore.Layout matchLayout;
     private MapAssetRegistry matchAssetRegistry;
     private BufferedImage customMatchBackground;
+    private BufferedImage pendingMatchBackgroundImage;
+    private BufferedImage pendingPlayerSheetImage;
+    private BufferedImage pendingOpponentSheetImage;
     private boolean matchEditorActive;
     private boolean matchEditorResizeMode;
     private boolean matchEditorResizing;
@@ -251,6 +258,38 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         this.exitAction = exitAction;
         this.continueAction = continueAction;
         this.matchWonAction = matchWonAction;
+        matchLayout = MatchLayoutStore.load();
+        if (matchLayout.useCustomOpponentSheet) {
+            BufferedImage sheet = MatchLayoutStore.loadOpponentSheet();
+            if (sheet == null) {
+                System.err.println("[PickleSmash] The saved opponent sprite sheet is missing or unreadable.");
+                matchLayout.useCustomOpponentSheet = false;
+            } else {
+                try {
+                    customOpponentAnimationSprites = GameplayOpponentSprites.fromImage(sheet);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    System.err.println("[PickleSmash] Could not load the saved opponent sprite sheet: "
+                            + ex.getMessage());
+                    matchLayout.useCustomOpponentSheet = false;
+                }
+            }
+        }
+        if (matchLayout.useCustomPlayerSheet) {
+            BufferedImage sheet = MatchLayoutStore.loadPlayerSheet();
+            if (sheet == null) {
+                System.err.println("[PickleSmash] The saved player sprite sheet is missing or unreadable.");
+                matchLayout.useCustomPlayerSheet = false;
+            } else {
+                try {
+                    customPlayerAnimationSprites =
+                            PickleSmashCityMap.extractPlayerAnimationSprites(sheet);
+                } catch (IllegalArgumentException | IllegalStateException ex) {
+                    System.err.println("[PickleSmash] Could not load the saved player sprite sheet: "
+                            + ex.getMessage());
+                    matchLayout.useCustomPlayerSheet = false;
+                }
+            }
+        }
         if (cityLevel) {
             this.opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
         } else if (provincialLevel) {
@@ -259,13 +298,16 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         } else {
             this.opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
         }
+        baseOpponentAnimationSprites = opponentAnimationSprites;
+        if (customOpponentAnimationSprites != null) {
+            opponentAnimationSprites = customOpponentAnimationSprites;
+        }
         setPreferredSize(new Dimension(1280, 720));
         setBackground(c("#09101d"));
         setFocusable(true);
         addKeyListener(this);
         addMouseListener(this);
 
-        matchLayout = MatchLayoutStore.load();
         if (matchLayout.useCustomBackground) {
             customMatchBackground = MatchLayoutStore.loadBackground();
             if (customMatchBackground == null) {
@@ -308,17 +350,17 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void setOpponentIndex(int opponentIndex, boolean cityLevel, boolean provincialLevel) {
+        OpponentAnimationSprites baseSprites;
         if (cityLevel) {
-            opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
-            repaint();
-            return;
+            baseSprites = CityOpponentSprites.load(opponentIndex);
+        } else if (provincialLevel) {
+            baseSprites = BarangayOpponentSprites.loadProvincial(opponentIndex);
+        } else {
+            baseSprites = loadBarangayOpponent(opponentIndex);
         }
-        if (provincialLevel) {
-            opponentAnimationSprites = BarangayOpponentSprites.loadProvincial(opponentIndex);
-            repaint();
-            return;
-        }
-        opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
+        baseOpponentAnimationSprites = baseSprites;
+        opponentAnimationSprites = customOpponentAnimationSprites == null
+                ? baseSprites : customOpponentAnimationSprites;
         repaint();
     }
 
@@ -326,7 +368,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         if (sprites == null) {
             throw new IllegalArgumentException("Player animation sprites cannot be null.");
         }
-        playerAnimationSprites = sprites;
+        basePlayerAnimationSprites = sprites;
+        playerAnimationSprites = customPlayerAnimationSprites == null
+                ? sprites : customPlayerAnimationSprites;
     }
 
     void setPlayerShotAnimationFrames(BufferedImage[] hitFrames, BufferedImage[] smashFrames) {
@@ -1088,23 +1132,72 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             if (selectedImage == null) {
                 throw new java.io.IOException("The selected file is not a supported image.");
             }
-            java.io.File backgroundFile = MatchLayoutStore.getBackgroundFile();
-            java.io.File parent = backgroundFile.getParentFile();
-            if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                throw new java.io.IOException("Could not create " + parent);
-            }
-            if (!javax.imageio.ImageIO.write(selectedImage, "png", backgroundFile)) {
-                throw new java.io.IOException("Could not write the selected image as PNG.");
-            }
-            customMatchBackground = javax.imageio.ImageIO.read(backgroundFile);
-            if (customMatchBackground == null) {
-                throw new java.io.IOException("Could not read the imported background image.");
-            }
+            customMatchBackground = selectedImage;
+            pendingMatchBackgroundImage = selectedImage;
             matchLayout.useCustomBackground = true;
-            matchEditorMessage = "Background imported. Save to use it in future matches.";
+            matchEditorMessage = "Background preview loaded. Save to apply it to future matches.";
         } catch (java.io.IOException ex) {
             matchEditorMessage = "Could not import background: " + ex.getMessage();
             System.err.println("[PickleSmash] " + matchEditorMessage);
+        }
+    }
+
+    private void chooseMatchSpriteSheet(boolean playerSheet) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(playerSheet
+                ? "Choose a player animation sheet"
+                : "Choose an opponent animation sheet");
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "Image files (PNG, JPG, GIF)", "png", "jpg", "jpeg", "gif"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+
+        try {
+            BufferedImage selectedImage = javax.imageio.ImageIO.read(chooser.getSelectedFile());
+            if (selectedImage == null) {
+                throw new java.io.IOException("The selected file is not a supported image.");
+            }
+            if (playerSheet) {
+                BufferedImage[][][] frames =
+                        PickleSmashCityMap.extractPlayerAnimationSprites(selectedImage);
+                customPlayerAnimationSprites = frames;
+                playerAnimationSprites = frames;
+                pendingPlayerSheetImage = selectedImage;
+                matchLayout.useCustomPlayerSheet = true;
+                matchEditorMessage = "Player animation preview loaded. Save to keep it for future matches.";
+            } else {
+                GameplayOpponentSprites sprites = GameplayOpponentSprites.fromImage(selectedImage);
+                customOpponentAnimationSprites = sprites;
+                opponentAnimationSprites = sprites;
+                pendingOpponentSheetImage = selectedImage;
+                matchLayout.useCustomOpponentSheet = true;
+                matchEditorMessage = "Opponent animation preview loaded. Save to keep it for future matches.";
+            }
+        } catch (java.io.IOException | IllegalArgumentException | IllegalStateException ex) {
+            matchEditorMessage = "Could not load animation sheet: " + ex.getMessage();
+            System.err.println("[PickleSmash] " + matchEditorMessage);
+        }
+    }
+
+    private void writeMatchSpriteSheet(BufferedImage image, java.io.File file) throws java.io.IOException {
+        java.io.File parent = file.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new java.io.IOException("Could not create " + parent);
+        }
+        java.io.File temporary = java.io.File.createTempFile(file.getName(), ".tmp", parent);
+        try {
+            if (!javax.imageio.ImageIO.write(image, "png", temporary)) {
+                throw new java.io.IOException("Could not save the selected image as PNG.");
+            }
+            try {
+                java.nio.file.Files.move(temporary.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                java.nio.file.Files.move(temporary.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            java.nio.file.Files.deleteIfExists(temporary.toPath());
         }
     }
 
@@ -1116,8 +1209,22 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         matchLayout.playerScale = playerVisualScale;
         matchLayout.opponentScale = opponentVisualScale;
         matchLayout.useCustomBackground = customMatchBackground != null;
+        matchLayout.useCustomPlayerSheet = customPlayerAnimationSprites != null;
+        matchLayout.useCustomOpponentSheet = customOpponentAnimationSprites != null;
         try {
+            if (pendingMatchBackgroundImage != null) {
+                writeMatchSpriteSheet(pendingMatchBackgroundImage, MatchLayoutStore.getBackgroundFile());
+            }
+            if (pendingPlayerSheetImage != null) {
+                writeMatchSpriteSheet(pendingPlayerSheetImage, MatchLayoutStore.getPlayerSheetFile());
+            }
+            if (pendingOpponentSheetImage != null) {
+                writeMatchSpriteSheet(pendingOpponentSheetImage, MatchLayoutStore.getOpponentSheetFile());
+            }
             MatchLayoutStore.save(matchLayout);
+            pendingMatchBackgroundImage = null;
+            pendingPlayerSheetImage = null;
+            pendingOpponentSheetImage = null;
             matchEditorMessage = "Saved match layout to " + MatchLayoutStore.getLayoutFile().getName();
         } catch (java.io.IOException ex) {
             matchEditorMessage = "Could not save match layout: " + ex.getMessage();
@@ -1174,7 +1281,16 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 matchLayout.playerScale = playerVisualScale = 1.0;
                 matchLayout.opponentScale = opponentVisualScale = 1.0;
                 matchLayout.useCustomBackground = false;
+                matchLayout.useCustomPlayerSheet = false;
+                matchLayout.useCustomOpponentSheet = false;
                 customMatchBackground = null;
+                pendingMatchBackgroundImage = null;
+                customPlayerAnimationSprites = null;
+                pendingPlayerSheetImage = null;
+                playerAnimationSprites = basePlayerAnimationSprites;
+                customOpponentAnimationSprites = null;
+                pendingOpponentSheetImage = null;
+                opponentAnimationSprites = baseOpponentAnimationSprites;
                 selectedMatchAsset = -1;
                 matchEditorSelection = null;
                 prepareServe();
@@ -1183,12 +1299,22 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             repaint();
             return;
         }
-        if (new Rectangle2D.Double(416, 54, 100, 34).contains(point)) {
+        if (new Rectangle2D.Double(416, 54, 90, 34).contains(point)) {
             chooseMatchBackground();
             repaint();
             return;
         }
-        if (new Rectangle2D.Double(522, 54, 90, 34).contains(point)) {
+        if (new Rectangle2D.Double(512, 54, 90, 34).contains(point)) {
+            chooseMatchSpriteSheet(true);
+            repaint();
+            return;
+        }
+        if (new Rectangle2D.Double(608, 54, 90, 34).contains(point)) {
+            chooseMatchSpriteSheet(false);
+            repaint();
+            return;
+        }
+        if (new Rectangle2D.Double(704, 54, 90, 34).contains(point)) {
             toggleMatchEditor();
             return;
         }
@@ -1816,18 +1942,20 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     private void drawMatchEditorOverlay() {
-        fr(ca("#07111f", 0.96), 18, 18, 620, 112);
+        fr(ca("#07111f", 0.96), 18, 18, 800, 112);
         g.setColor(c("#facc15"));
         g.setStroke(new BasicStroke(2));
-        g.draw(new Rectangle2D.Double(18, 18, 620, 112));
+        g.draw(new Rectangle2D.Double(18, 18, 800, 112));
         text("MATCH EDITOR  [F2: CLOSE]", 18, Color.WHITE, 32, 43, 0);
 
         drawMatchEditorButton(32, 54, 90, "ADD ASSET");
         drawMatchEditorButton(128, 54, 90, matchEditorResizeMode ? "RESIZE ON" : "RESIZE");
         drawMatchEditorButton(224, 54, 90, "SAVE");
         drawMatchEditorButton(320, 54, 90, "RESET");
-        drawMatchEditorButton(416, 54, 100, "BG IMAGE");
-        drawMatchEditorButton(522, 54, 90, "DONE");
+        drawMatchEditorButton(416, 54, 90, "BG");
+        drawMatchEditorButton(512, 54, 90, "PLAYER");
+        drawMatchEditorButton(608, 54, 90, "OPPONENT");
+        drawMatchEditorButton(704, 54, 90, "DONE");
 
         String selection = matchEditorSelection == null ? "None selected" : "Selected: " + matchEditorSelection;
         text(selection, 11, c("#cbd5e1"), 32, 112, 0);

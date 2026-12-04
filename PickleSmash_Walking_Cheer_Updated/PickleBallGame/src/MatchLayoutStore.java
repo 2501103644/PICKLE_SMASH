@@ -23,6 +23,8 @@ public final class MatchLayoutStore {
         public double playerScale = 1.0;
         public double opponentScale = 1.0;
         public boolean useCustomBackground;
+        public boolean useCustomPlayerSheet;
+        public boolean useCustomOpponentSheet;
     }
 
     private MatchLayoutStore() {
@@ -40,8 +42,27 @@ public final class MatchLayoutStore {
         return new File(getLayoutFile().getParentFile(), "match-background.png");
     }
 
+    public static File getPlayerSheetFile() {
+        return new File(getLayoutFile().getParentFile(), "match-player-sheet.png");
+    }
+
+    public static File getOpponentSheetFile() {
+        return new File(getLayoutFile().getParentFile(), "match-opponent-sheet.png");
+    }
+
     public static BufferedImage loadBackground() {
-        File file = getBackgroundFile();
+        return loadImage(getBackgroundFile());
+    }
+
+    public static BufferedImage loadPlayerSheet() {
+        return loadImage(getPlayerSheetFile());
+    }
+
+    public static BufferedImage loadOpponentSheet() {
+        return loadImage(getOpponentSheetFile());
+    }
+
+    private static BufferedImage loadImage(File file) {
         if (!file.isFile()) return null;
         try {
             return ImageIO.read(file);
@@ -81,6 +102,16 @@ public final class MatchLayoutStore {
                             layout.useCustomBackground = Boolean.parseBoolean(values[1]);
                         }
                         break;
+                    case "PLAYER_SHEET":
+                        if (values.length >= 2) {
+                            layout.useCustomPlayerSheet = Boolean.parseBoolean(values[1]);
+                        }
+                        break;
+                    case "OPPONENT_SHEET":
+                        if (values.length >= 2) {
+                            layout.useCustomOpponentSheet = Boolean.parseBoolean(values[1]);
+                        }
+                        break;
                     case "ASSET":
                         if (values.length >= 9) {
                             layout.assets.add(new MapLayoutStore.Entry(
@@ -111,12 +142,16 @@ public final class MatchLayoutStore {
         File temporaryFile = File.createTempFile(FILE_NAME, ".tmp", parent);
         try {
             try (BufferedWriter writer = Files.newBufferedWriter(temporaryFile.toPath(), StandardCharsets.UTF_8)) {
-                writer.write("# PLAYER/OPPONENT x,y,scale; BACKGROUND enabled; ASSET key,x,y,width,height,sortY,blocking,rotation\n");
+                writer.write("# Character position/scale; custom background/sheets; placed ASSET records\n");
                 writer.write(String.format(java.util.Locale.ROOT, "PLAYER,%.4f,%.4f,%.4f%n",
                         layout.playerX, layout.playerY, layout.playerScale));
                 writer.write(String.format(java.util.Locale.ROOT, "OPPONENT,%.4f,%.4f,%.4f%n",
                         layout.opponentX, layout.opponentY, layout.opponentScale));
                 writer.write("BACKGROUND," + Boolean.toString(layout.useCustomBackground));
+                writer.newLine();
+                writer.write("PLAYER_SHEET," + Boolean.toString(layout.useCustomPlayerSheet));
+                writer.newLine();
+                writer.write("OPPONENT_SHEET," + Boolean.toString(layout.useCustomOpponentSheet));
                 writer.newLine();
                 for (MapLayoutStore.Entry entry : layout.assets) {
                     writer.write(String.join(",",

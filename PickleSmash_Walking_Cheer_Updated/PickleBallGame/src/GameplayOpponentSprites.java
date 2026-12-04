@@ -66,14 +66,21 @@ final class GameplayOpponentSprites extends OpponentAnimationSprites {
         if (sheet == null) {
             throw new IllegalStateException("Could not load assets/gameplay_opponent.png");
         }
+        cached = fromImage(sheet);
+        return cached;
+    }
+
+    static GameplayOpponentSprites fromImage(BufferedImage sheet) {
+        if (sheet == null) {
+            throw new IllegalArgumentException("An opponent animation sheet is required.");
+        }
         if (sheet.getWidth() != REFERENCE_WIDTH || sheet.getHeight() != REFERENCE_HEIGHT) {
             throw new IllegalStateException(
                     "The gameplay opponent sprite sheet must be 1536 by 1024 pixels.");
         }
 
         BufferedImage transparentSheet = OpponentIdleSprites.removeConnectedCheckerboard(sheet);
-        cached = new GameplayOpponentSprites(extractStrips(transparentSheet));
-        return cached;
+        return new GameplayOpponentSprites(extractStrips(transparentSheet));
     }
 
     BufferedImage[] walkFrames(boolean movingRight) {

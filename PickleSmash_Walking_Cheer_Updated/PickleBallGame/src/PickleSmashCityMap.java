@@ -306,28 +306,30 @@ public class PickleSmashCityMap extends JPanel
             throw new IllegalStateException("Could not load assets/map/character/player_walk_sheet.png");
         }
 
-        int[][] animationRows = {
-                { 68, 200 },
-                { 240, 380 }
-        };
-        int[][] directionColumns = {
-                { 80, 344 },
-                { 355, 620 },
-                { 625, 890 },
-                { 900, 1152 }
-        };
-        int[] sheetDirectionByPlayerDirection = { 0, 1, 2, 3 };
-        basePlayerAnimationSprites = new BufferedImage[animationRows.length][4][];
+        basePlayerAnimationSprites = extractPlayerAnimationSprites(spriteSheet);
+        setPlayerJerseyColor(new Color(220, 38, 38));
+    }
 
+    static BufferedImage[][][] extractPlayerAnimationSprites(BufferedImage spriteSheet) {
+        if (spriteSheet == null || spriteSheet.getWidth() < 1152 || spriteSheet.getHeight() < 380) {
+            throw new IllegalArgumentException(
+                    "Player animation sheets must be at least 1152 by 380 pixels and use the game animation layout.");
+        }
+
+        int[][] animationRows = { { 68, 200 }, { 240, 380 } };
+        int[][] directionColumns = {
+                { 80, 344 }, { 355, 620 }, { 625, 890 }, { 900, 1152 }
+        };
+        BufferedImage[][][] frames = new BufferedImage[animationRows.length][4][];
         for (int animation = 0; animation < animationRows.length; animation++) {
-            for (int direction = 0; direction < sheetDirectionByPlayerDirection.length; direction++) {
-                int[] column = directionColumns[sheetDirectionByPlayerDirection[direction]];
-                basePlayerAnimationSprites[animation][direction] = extractCharacterFrames(
+            for (int direction = 0; direction < directionColumns.length; direction++) {
+                int[] column = directionColumns[direction];
+                frames[animation][direction] = extractCharacterFrames(
                         spriteSheet, animationRows[animation][0], animationRows[animation][1],
                         column[0], column[1]);
             }
         }
-        setPlayerJerseyColor(new Color(220, 38, 38));
+        return frames;
     }
 
     private void loadLevelSelectionAssets() {
@@ -513,6 +515,9 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private static boolean isSheetBackground(int pixel) {
+        if (((pixel >>> 24) & 0xFF) < 20) {
+            return true;
+        }
         int red = (pixel >>> 16) & 0xFF;
         int green = (pixel >>> 8) & 0xFF;
         int blue = pixel & 0xFF;
