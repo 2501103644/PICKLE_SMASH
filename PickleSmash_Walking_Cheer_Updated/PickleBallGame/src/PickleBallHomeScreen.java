@@ -99,6 +99,7 @@ public class PickleBallHomeScreen extends JFrame {
         static final Color MODAL_BG = new Color(15, 23, 42, 240);
         static final Color TEXT_WHITE = new Color(248, 250, 252);
         static final Color TEXT_MUTED = new Color(148, 163, 184);
+        static final Color ERROR_RED = new Color(248, 113, 113);
         static final Color RIVAL_CYAN = new Color(14, 165, 233);
     }
 
@@ -874,6 +875,7 @@ public class PickleBallHomeScreen extends JFrame {
 
     static class GameCanvas extends JPanel implements ActionListener {
         private static final double LOADING_DURATION_SECONDS = 3.0;
+        private static final double USERNAME_ERROR_DURATION_SECONDS = 1.5;
         private final BufferedImage pixelBuffer;
         private final Timer gameLoop;
         private final List<PixelEntity> worldEntities = new ArrayList<>();
@@ -976,6 +978,8 @@ public class PickleBallHomeScreen extends JFrame {
 
         private GameState currentState = GameState.INTRO;
         private String playerUsername = "";
+        private boolean usernameValidationError;
+        private double usernameValidationErrorTimer;
         private boolean usernameContinueHovered;
         private Gender playerGender = Gender.MALE;
         private Gender hoveredGender;
@@ -1120,11 +1124,16 @@ public class PickleBallHomeScreen extends JFrame {
 
         private void continueFromUsername() {
             String trimmedUsername = playerUsername.trim();
-            if (!trimmedUsername.isEmpty()) {
-                playerUsername = trimmedUsername;
-                currentState = GameState.GENDER;
-                usernameContinueHovered = false;
+            if (trimmedUsername.isEmpty()) {
+                usernameValidationError = true;
+                usernameValidationErrorTimer = USERNAME_ERROR_DURATION_SECONDS;
+                return;
             }
+            playerUsername = trimmedUsername;
+            usernameValidationError = false;
+            usernameValidationErrorTimer = 0;
+            currentState = GameState.GENDER;
+            usernameContinueHovered = false;
         }
 
         private void initInputListeners() {
@@ -1145,6 +1154,8 @@ public class PickleBallHomeScreen extends JFrame {
                     if (currentState == GameState.USERNAME) {
                         if (code == KeyEvent.VK_BACK_SPACE && !playerUsername.isEmpty()) {
                             playerUsername = playerUsername.substring(0, playerUsername.length() - 1);
+                            usernameValidationError = false;
+                            usernameValidationErrorTimer = 0;
                         } else if (code == KeyEvent.VK_ENTER) {
                             continueFromUsername();
                         }
@@ -1238,6 +1249,8 @@ public class PickleBallHomeScreen extends JFrame {
                             && (Character.isLetterOrDigit(character)
                                     || character == ' ' || character == '-' || character == '.')) {
                         playerUsername += character;
+                        usernameValidationError = false;
+                        usernameValidationErrorTimer = 0;
                         repaint();
                     }
                 }
@@ -1504,6 +1517,12 @@ public class PickleBallHomeScreen extends JFrame {
             lastNanoTime = now;
 
             pulseTimer += dt;
+            if (usernameValidationError) {
+                usernameValidationErrorTimer = Math.max(0, usernameValidationErrorTimer - dt);
+                if (usernameValidationErrorTimer == 0) {
+                    usernameValidationError = false;
+                }
+            }
             if (currentState == GameState.LOADING) {
                 loadingElapsed = Math.min(LOADING_DURATION_SECONDS, loadingElapsed + dt);
                 if (loadingElapsed >= LOADING_DURATION_SECONDS) {
@@ -1898,13 +1917,17 @@ public class PickleBallHomeScreen extends JFrame {
             g.setColor(Palette.BTN_IDLE_BG);
             g.fillRect(usernameInputHitbox.x, usernameInputHitbox.y,
                     usernameInputHitbox.width, usernameInputHitbox.height);
-            g.setColor(Palette.GOLD_TRIM);
+            g.setColor(usernameValidationError ? Palette.ERROR_RED : Palette.GOLD_TRIM);
             g.drawRect(usernameInputHitbox.x, usernameInputHitbox.y,
                     usernameInputHitbox.width - 1, usernameInputHitbox.height - 1);
-            String displayName = playerUsername.isEmpty() ? "ENTER USERNAME" : playerUsername.toUpperCase();
+            String displayName = usernameValidationError
+                    ? "PLEASE ENTER NAME"
+                    : playerUsername.isEmpty() ? "ENTER USERNAME" : playerUsername.toUpperCase();
             PixelFont.drawCentered(
                     g, displayName, VIRTUAL_WIDTH / 2, usernameInputHitbox.y + 7,
-                    1, 1, playerUsername.isEmpty() ? Palette.TEXT_MUTED : Palette.TEXT_WHITE);
+                    1, 1, usernameValidationError
+                            ? Palette.ERROR_RED
+                            : playerUsername.isEmpty() ? Palette.TEXT_MUTED : Palette.TEXT_WHITE);
             drawBeveledButton(
                     g,
                     usernameContinueHitbox.x,

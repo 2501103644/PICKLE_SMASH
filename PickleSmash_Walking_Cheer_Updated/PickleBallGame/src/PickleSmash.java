@@ -191,6 +191,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     final Random rng = new Random();
     private final Runnable exitAction;
     private OpponentAnimationSprites opponentAnimationSprites;
+    private final Runnable continueAction;
+    private final Runnable matchWonAction;
 
     // ======================================================================
     // 3. SETUP
@@ -200,7 +202,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     PickleSmash(boolean embedded, Runnable exitAction) {
-        this(embedded, exitAction, false);
+        this(embedded, exitAction, 0, false, false, null, null);
     }
 
     PickleSmash(boolean embedded, Runnable exitAction, boolean barangayOpponentOne) {
@@ -219,7 +221,16 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     PickleSmash(
             boolean embedded, Runnable exitAction, int opponentIndex,
             boolean cityLevel, boolean provincialLevel) {
+        this(embedded, exitAction, opponentIndex, cityLevel, provincialLevel, null, null);
+    }
+
+    PickleSmash(
+            boolean embedded, Runnable exitAction, int opponentIndex,
+            boolean cityLevel, boolean provincialLevel,
+            Runnable continueAction, Runnable matchWonAction) {
         this.exitAction = exitAction;
+        this.continueAction = continueAction;
+        this.matchWonAction = matchWonAction;
         if (cityLevel) {
             this.opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
         } else if (provincialLevel) {
@@ -237,6 +248,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         player.side = "YOU"; player.x = -23.5; player.y = 4.5;
         opponent.side = "OPP"; opponent.x = 23.5; opponent.y = -4.5;
         opponent.aiTargetX = 20;
+        difficulty = opponentIndex == 2 ? Difficulty.PRO
+                : opponentIndex == 1 ? Difficulty.BARANGAY
+                : Difficulty.CASUAL;
 
         resetMatch();
         if (embedded) closeModal();
@@ -403,6 +417,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             sfx.winMatch();
             youWon = scoreYou > scoreOpp;
             if (youWon) startVictoryCelebration();
+            if (youWon && matchWonAction != null) matchWonAction.run();
             bannerText = youWon ? "CHAMPION! YOU WIN!" : "MATCH OVER - OPP WINS";
         }
     }
@@ -893,6 +908,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void startPressed() {
+        if (mode == Mode.GAMEOVER && youWon && continueAction != null) {
+            continueAction.run();
+            return;
+        }
         if (mode == Mode.MENU || mode == Mode.GAMEOVER) resetMatch();
         closeModal();
     }

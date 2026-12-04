@@ -242,11 +242,21 @@ final class TrainingCourt {
     TrainingCourt(
             BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
             int opponentIndex, boolean cityLevel, boolean provincialLevel) {
+        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, provincialLevel, null, null);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int opponentIndex, boolean cityLevel, boolean provincialLevel,
+            Runnable continueAction, Runnable matchWonAction) {
         if (targetScore < 1) {
             throw new IllegalArgumentException("The match target score must be at least one.");
         }
         if (cityLevel && provincialLevel) {
             throw new IllegalArgumentException("A match cannot use two opponent levels.");
+        }
+        if (opponentIndex < 0) {
+            throw new IllegalArgumentException("The opponent index cannot be negative.");
         }
         this.targetScore = targetScore;
         this.cityLevel = cityLevel;
@@ -306,7 +316,8 @@ final class TrainingCourt {
         }
         this.exitAction = exitAction;
         this.replacementMatch = new PickleSmash(
-                true, exitAction, opponentIndex, cityLevel, provincialLevel);
+                true, exitAction, opponentIndex, cityLevel, provincialLevel,
+                continueAction, matchWonAction);
     }
 
     boolean usesBarangayOpponentOne() {
@@ -336,6 +347,10 @@ final class TrainingCourt {
         if (replacementMatch != null) {
             replacementMatch.setMatchScore(you, opponent);
         }
+    }
+
+    int getOpponentIndex() {
+        return opponentIndex;
     }
 
     void initialize(String backgroundAssetName, int width, int height) {
