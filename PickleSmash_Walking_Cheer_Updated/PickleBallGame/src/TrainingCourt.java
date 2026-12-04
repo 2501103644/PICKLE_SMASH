@@ -310,8 +310,8 @@ final class TrainingCourt {
             this.opponentWalkFrames = opponentSprites.walkFrames;
             this.opponentReadyFrames = opponentSprites.readyFrames;
             this.opponentSwingFrames = opponentSprites.swingFrames;
-            this.opponentServeFrames = GameplayServeSprites.load("opponent_serve");
-            this.opponentSmashFrames = opponentServeFrames;
+            this.opponentServeFrames = opponentSprites.serveFrames;
+            this.opponentSmashFrames = opponentSprites.smashFrames;
         }
         this.playerServeFrames = GameplayServeSprites.load("player_serve");
         this.playerSprites = requirePlayerSprites(playerSprites);
@@ -556,6 +556,16 @@ final class TrainingCourt {
         } else if (button == MouseEvent.BUTTON3) {
             startShot(Shot.SMASH, width, height);
         }
+    }
+
+    void mouseDragged(int x, int y, int width, int height) {
+        if (state != State.TUTORIAL) {
+            replacementMatch.handleMouseDragged(x, y, width, height);
+        }
+    }
+
+    void mouseReleased() {
+        replacementMatch.handleMouseReleased();
     }
 
     private void updatePlayer(double dt, int width, int height) {
