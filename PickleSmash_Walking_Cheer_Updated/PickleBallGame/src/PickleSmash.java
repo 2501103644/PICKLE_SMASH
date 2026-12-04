@@ -189,7 +189,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     final Set<Integer> keys = new HashSet<>();
     final Random rng = new Random();
+    private final Map<BufferedImage, Rectangle> spriteContentBounds = new IdentityHashMap<>();
     private final Runnable exitAction;
+    private BufferedImage[][][] playerAnimationSprites;
     private OpponentAnimationSprites opponentAnimationSprites;
     private final Runnable continueAction;
     private final Runnable matchWonAction;
@@ -285,6 +287,13 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
         opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
         repaint();
+    }
+
+    void setPlayerAnimationSprites(BufferedImage[][][] sprites) {
+        if (sprites == null) {
+            throw new IllegalArgumentException("Player animation sprites cannot be null.");
+        }
+        playerAnimationSprites = sprites;
     }
 
     private static OpponentAnimationSprites loadBarangayOpponent(int opponentIndex) {
@@ -1502,6 +1511,38 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         if (!isPlayer && opponentAnimationSprites != null) {
             BufferedImage sprite = getBarangayOpponentFrame(ch);
             double spriteHeight = 88 * s;
+            double spriteY = cy - spriteHeight;
+            if (playerAnimationSprites != null) {
+                BufferedImage referenceSprite = playerAnimationSprites[0][3][0];
+                Rectangle referenceBounds = getSpriteContentBounds(referenceSprite);
+                Rectangle spriteBounds = getSpriteContentBounds(sprite);
+                double playerBaseline = cy - spriteHeight
+                        + spriteHeight * (referenceBounds.y + referenceBounds.height)
+                                / referenceSprite.getHeight();
+                double visibleHeight = spriteHeight * referenceBounds.height
+                        / referenceSprite.getHeight();
+                spriteHeight = visibleHeight * sprite.getHeight() / spriteBounds.height;
+                spriteY = playerBaseline - spriteHeight
+                        * (spriteBounds.y + spriteBounds.height) / sprite.getHeight();
+            }
+            double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
+            g.drawImage(sprite,
+                    (int) Math.round(cx - spriteWidth / 2),
+                    (int) Math.round(spriteY),
+                    (int) Math.round(spriteWidth),
+                    (int) Math.round(spriteHeight),
+                    null);
+            return;
+        }
+
+        if (isPlayer && playerAnimationSprites != null) {
+            boolean walking = ch.walkCycle > 0 && (kRight() || kUp() || kDown());
+            BufferedImage[] frames = playerAnimationSprites[walking ? 1 : 0][3];
+            int frame = walking
+                    ? (int) (ch.walkCycle / (Math.PI / 2)) % frames.length
+                    : 0;
+            BufferedImage sprite = frames[frame];
+            double spriteHeight = 88 * s;
             double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
             g.drawImage(sprite,
                     (int) Math.round(cx - spriteWidth / 2),
@@ -1551,6 +1592,31 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             fr("#ffffff", cx + 15 * s, cy - 65 * s, 7 * s, 4 * s);
         }
         g.setTransform(saved);
+    }
+
+    private Rectangle getSpriteContentBounds(BufferedImage sprite) {
+        Rectangle bounds = spriteContentBounds.get(sprite);
+        if (bounds != null) return bounds;
+
+        int left = sprite.getWidth();
+        int top = sprite.getHeight();
+        int right = -1;
+        int bottom = -1;
+        for (int y = 0; y < sprite.getHeight(); y++) {
+            for (int x = 0; x < sprite.getWidth(); x++) {
+                if ((sprite.getRGB(x, y) >>> 24) == 0) continue;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x);
+                bottom = Math.max(bottom, y);
+            }
+        }
+        if (right < left || bottom < top) {
+            throw new IllegalStateException("A character animation frame is fully transparent.");
+        }
+        bounds = new Rectangle(left, top, right - left + 1, bottom - top + 1);
+        spriteContentBounds.put(sprite, bounds);
+        return bounds;
     }
 
     private BufferedImage getBarangayOpponentFrame(Actor ch) {

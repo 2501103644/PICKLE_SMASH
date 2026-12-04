@@ -318,6 +318,7 @@ final class TrainingCourt {
         this.replacementMatch = new PickleSmash(
                 true, exitAction, opponentIndex, cityLevel, provincialLevel,
                 continueAction, matchWonAction);
+        this.replacementMatch.setPlayerAnimationSprites(this.playerSprites);
     }
 
     boolean usesBarangayOpponentOne() {
