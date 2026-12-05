@@ -134,7 +134,6 @@ final class TrainingCourt {
     private static final double OPPONENT_SWING_DURATION = 0.54;
     private static final int TUTORIAL_PANEL_MAX_WIDTH = 780;
     private static final int TUTORIAL_PANEL_MAX_HEIGHT = 420;
-
     private BufferedImage background;
     private String backgroundAssetName;
     private final BufferedImage[] opponentIdleFrames;
@@ -366,13 +365,20 @@ final class TrainingCourt {
         return opponentIndex;
     }
 
-    void initialize(String backgroundAssetName, int width, int height) {
-        if (backgroundAssetName == null || backgroundAssetName.isBlank()) {
-            throw new IllegalArgumentException("A training court background is required.");
+    void initialize(int width, int height) {
+        String nextBackgroundAsset;
+        if (cityLevel) {
+            nextBackgroundAsset = "city_level_court";
+        } else if (provincialLevel) {
+            nextBackgroundAsset = "provincial_level_court";
+        } else if (opponentIndex > 0) {
+            nextBackgroundAsset = "barangay_court";
+        } else {
+            nextBackgroundAsset = "trainingcourt";
         }
-        if (!backgroundAssetName.equals(this.backgroundAssetName)) {
-            background = requireImage(backgroundAssetName);
-            this.backgroundAssetName = backgroundAssetName;
+        if (!nextBackgroundAsset.equals(backgroundAssetName)) {
+            background = requireImage(nextBackgroundAsset);
+            backgroundAssetName = nextBackgroundAsset;
         }
         int courtWidth = Math.max(1, width);
         int courtHeight = Math.max(1, height);
@@ -1631,7 +1637,7 @@ final class TrainingCourt {
     }
 
     private void restartMatch(int width, int height) {
-        initialize(backgroundAssetName, width, height);
+        initialize(width, height);
         state = State.ACTIVE;
         hoveredPauseMenuOption = -1;
         statusMessage = "MATCH RESTARTED";

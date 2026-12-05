@@ -30,13 +30,16 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
+- `assets/trainingcourt.png` — replacement background used only in the Training Court tutorial and live match, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/barangay_court.png` — Barangay-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/city_level_court.png` — City-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/provincial_level_court.png` — Provincial-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
 - `assets/court_background.png` — city pickleball court background.
-- `assets/trainingcourt.png` — full training-court background used by `PickleSmash`.
-- `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — court backgrounds used by Coach Crizy, Coach Jay, and Coach Z, respectively.
+- `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — previous level court backgrounds retained as assets; standard Training Court matches use `trainingcourt.png`.
 - `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
 - `assets/gameplay_ball_animation.png` — supplied eight-frame flight animation and impact effect for the Training Court ball.
-- `assets/player_serve.png` and `assets/opponent_serve.png` — six-frame red and blue serving animations.
+- `assets/player_serve.png` — five-frame red player serve animation used during actual matches; `assets/opponent_serve.png` remains the blue opponent's six-frame serve animation.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
@@ -96,6 +99,7 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
 - City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens a coach's level overlay; PLAY MATCH starts a court match, and Coach Rey opens training directly. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
 - Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click from behind the baseline to serve, then left-click to hit; right-click to smash. The serve and return must each bounce before volleying. Click BACK TO TOWN or press ESC to return to the map.
+- Match editor: During a live match, press F2 to pause and edit the actual gameplay scene. Add assets from the shared map asset library, drag assets or characters to reposition them, use T and the yellow corner handle to resize assets, R to rotate selected assets, and +/- to resize a selected character. **BG** imports a full-scene image (including its court), while **PLAYER** and **OPPONENT** replace the live character animation sheets. Player sheets must use the existing 1152 x 380+ layout; opponent sheets must use the existing 1536 x 1024 layout. Ctrl+S or Save writes `assets/match-layout.csv`; imported art is stored alongside it as `assets/match-background.png`, `assets/match-player-sheet.png`, and `assets/match-opponent-sheet.png`. Reset restores the built-in art; Done or F2 returns to play.
 
 ## Training Court rule assumptions
 

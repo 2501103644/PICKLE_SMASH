@@ -1000,7 +1000,6 @@ public class PickleSmashCityMap extends JPanel
                     11, barangayOpponentIndex);
         }
         trainingCourt.initialize(
-                backgroundAssetName,
                 getWidth() > 0 ? getWidth() : WINDOW_WIDTH,
                 getHeight() > 0 ? getHeight() : WINDOW_HEIGHT);
         nearbyLandmark = null;
