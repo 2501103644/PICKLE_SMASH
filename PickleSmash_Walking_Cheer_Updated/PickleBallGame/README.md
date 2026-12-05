@@ -30,12 +30,16 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
+- `assets/trainingcourt.png` — replacement background used only in the Training Court tutorial and live match, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/barangay_court.png` — Barangay-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/city_level_court.png` — City-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
+- `assets/provincial_level_court.png` — Provincial-level background used in its tutorial and live matches, behind the player and opponent; its pictured net replaces the generated gameplay net.
 - `assets/court_background.png` — city pickleball court background.
-- `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — court backgrounds used by Coach Crizy, Coach Jay, and Coach Z, respectively.
+- `assets/barangaymap.jpg`, `assets/citymap.jpg`, and `assets/provincialmap.jpg` — previous level court backgrounds retained as assets; standard Training Court matches use `trainingcourt.png`.
 - `assets/walk_blue_0.png` — blue opponent sprite shown on the training court.
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
 - `assets/gameplay_ball_animation.png` — supplied eight-frame flight animation and impact effect for the Training Court ball.
-- `assets/player_serve.png` and `assets/opponent_serve.png` — six-frame red and blue serving animations.
+- `assets/player_serve.png` — five-frame red player serve animation used during actual matches; `assets/opponent_serve.png` remains the blue opponent's six-frame serve animation.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.

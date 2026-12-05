@@ -1056,7 +1056,6 @@ public class PickleSmashCityMap extends JPanel
             trainingCourtChallengeProgression = challengeProgression;
         }
         trainingCourt.initialize(
-                backgroundAssetName,
                 getWidth() > 0 ? getWidth() : WINDOW_WIDTH,
                 getHeight() > 0 ? getHeight() : WINDOW_HEIGHT);
         nearbyLandmark = null;

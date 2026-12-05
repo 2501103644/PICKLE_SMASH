@@ -36,7 +36,8 @@ The animated crowd overlay has been removed. Spectators painted into the court b
 - `walk_blue_0.png` through `walk_blue_3.png`
 - `gameplay_opponent.png` — source sheet for the blue opponent's Training Court animations
 - `gameplay_ball_animation.png` — eight flight frames and an impact effect for the Training Court ball
-- `player_serve.png` and `opponent_serve.png` — six-frame red and blue serve animations
+- `player_serve.png` — five-frame player serve animation used during actual matches
+- `opponent_serve.png` — six-frame opponent serve animation
 
 The walk frames are already cropped and saved as transparent PNGs. The opponent sheet is cleaned and sliced into transparent poses when the game loads. Keep the walk-frame file names unchanged because `PickleBallHomeScreen.java` loads them by name.
 

@@ -1,7 +1,7 @@
 import java.awt.image.BufferedImage;
 
 final class GameplayServeSprites {
-    private static final int FRAME_COUNT = 6;
+    private static final int FRAME_COUNT = 5;
 
     private GameplayServeSprites() {}
 
@@ -10,8 +10,8 @@ final class GameplayServeSprites {
         if (sheet == null) {
             throw new IllegalStateException("Could not load assets/" + assetName + ".png");
         }
-        if (sheet.getWidth() % FRAME_COUNT != 0) {
-            throw new IllegalStateException("The " + assetName + " sprite sheet must have six equal frames.");
+        if (sheet.getWidth() < FRAME_COUNT) {
+            throw new IllegalStateException("The " + assetName + " sprite sheet must contain five frames.");
         }
 
         BufferedImage transparentSheet = OpponentIdleSprites.removeConnectedCheckerboard(sheet);
@@ -34,11 +34,13 @@ final class GameplayServeSprites {
         }
 
         BufferedImage[] frames = new BufferedImage[FRAME_COUNT];
-        int frameWidth = transparentSheet.getWidth() / FRAME_COUNT;
         int frameHeight = contentBottom - contentTop + 1;
         for (int frame = 0; frame < FRAME_COUNT; frame++) {
+            int frameLeft = (int) Math.round(frame * transparentSheet.getWidth() / (double) FRAME_COUNT);
+            int frameRight = (int) Math.round(
+                    (frame + 1) * transparentSheet.getWidth() / (double) FRAME_COUNT);
             frames[frame] = removeBallPixels(transparentSheet.getSubimage(
-                frame * frameWidth, contentTop, frameWidth, frameHeight
+                frameLeft, contentTop, frameRight - frameLeft, frameHeight
             ));
             if (!hasVisiblePixels(frames[frame])) {
                 throw new IllegalStateException(
