@@ -329,11 +329,11 @@ final class TrainingCourt {
     }
 
     boolean usesBarangayOpponentOne() {
-        return !cityLevel && opponentIndex == 1;
+        return !cityLevel && !provincialLevel && opponentIndex == 1;
     }
 
     boolean usesBarangayOpponentIndex(int opponentIndex) {
-        return !cityLevel && this.opponentIndex == opponentIndex;
+        return !cityLevel && !provincialLevel && this.opponentIndex == opponentIndex;
     }
 
     boolean usesCityOpponentIndex(int opponentIndex) {
@@ -345,6 +345,9 @@ final class TrainingCourt {
     }
 
     void setOpponentIndex(int opponentIndex) {
+        if (opponentIndex < 1 || opponentIndex > 3) {
+            throw new IllegalArgumentException("The opponent index must be between 1 and 3.");
+        }
         this.opponentIndex = opponentIndex;
         if (replacementMatch != null) {
             replacementMatch.setOpponentIndex(opponentIndex, cityLevel, provincialLevel);
@@ -521,6 +524,13 @@ final class TrainingCourt {
         if (code == KeyEvent.VK_A || code == KeyEvent.VK_LEFT) keyLeft = false;
         if (code == KeyEvent.VK_D || code == KeyEvent.VK_RIGHT) keyRight = false;
         if (code == KeyEvent.VK_SHIFT) keyShift = false;
+    }
+
+    void clearPressedKeys() {
+        clearMovementKeys();
+        if (replacementMatch != null) {
+            replacementMatch.clearPressedKeys();
+        }
     }
 
     void mousePressed(int x, int y, int button, int width, int height) {

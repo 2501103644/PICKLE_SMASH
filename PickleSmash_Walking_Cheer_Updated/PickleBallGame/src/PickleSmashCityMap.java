@@ -112,7 +112,7 @@ public class PickleSmashCityMap extends JPanel
     private Landmark activeDialogue = null;
     private volatile Scene currentScene = Scene.TOWN_MAP;
     private int selectedLevelRow = 2;
-    private int selectedBarangayOpponentIndex = 1;
+    private int selectedOpponentIndex = 1;
     private String selectedCourtBackgroundAsset;
     private TrainingCourt trainingCourt;
     private int dialoguePageIndex = 0;
@@ -120,7 +120,7 @@ public class PickleSmashCityMap extends JPanel
     private double dialogueTypeTimer = 0.0;
     private boolean adminVisible;
     private String adminInput = "";
-    private String adminStatus = "CTRL+0: ADMIN COMMANDS";
+    private String adminStatus = "TAB / CTRL+0: ADMIN COMMANDS";
 
     // Helper data structures
     private static class Landmark {
@@ -191,6 +191,7 @@ public class PickleSmashCityMap extends JPanel
         setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         setBackground(new Color(12, 20, 36));
         setFocusable(true);
+        setFocusTraversalKeysEnabled(false);
         mapAssets = new MapAssetRegistry();
         loadLevelSelectionAssets();
         loadPlayerSprites();
@@ -1005,21 +1006,28 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void enterTrainingCourt(String backgroundAssetName) {
-        enterTrainingCourt(backgroundAssetName, 0);
+        enterTrainingCourt(backgroundAssetName, 0, false, false);
     }
 
     private void enterTrainingCourt(String backgroundAssetName, boolean barangayOpponentOne) {
-        enterTrainingCourt(backgroundAssetName, barangayOpponentOne ? 1 : 0);
+        enterTrainingCourt(backgroundAssetName, barangayOpponentOne ? 1 : 0, false, false);
     }
 
-    private void enterTrainingCourt(String backgroundAssetName, int barangayOpponentIndex) {
+    private void enterTrainingCourt(
+            String backgroundAssetName, int opponentIndex,
+            boolean cityLevel, boolean provincialLevel) {
         clearMovementInput();
         closeDialogue();
-        if (trainingCourt == null
-                || !trainingCourt.usesBarangayOpponentIndex(barangayOpponentIndex)) {
+        boolean sameOpponentContext = trainingCourt != null
+                && (cityLevel
+                        ? trainingCourt.usesCityOpponentIndex(opponentIndex)
+                        : provincialLevel
+                                ? trainingCourt.usesProvincialOpponentIndex(opponentIndex)
+                                : trainingCourt.usesBarangayOpponentIndex(opponentIndex));
+        if (!sameOpponentContext) {
             trainingCourt = new TrainingCourt(
                     playerAnimationSprites, this::leaveTrainingCourt,
-                    11, barangayOpponentIndex);
+                    11, opponentIndex, cityLevel, provincialLevel);
         }
         trainingCourt.initialize(
                 getWidth() > 0 ? getWidth() : WINDOW_WIDTH,
@@ -1348,6 +1356,9 @@ public class PickleSmashCityMap extends JPanel
 
         if (currentScene == Scene.TRAINING_COURT) {
             trainingCourt.render(g, vw, vh);
+            if (adminVisible) {
+                drawAdminCommandOverlay(g, vw, vh);
+            }
             return;
         }
         // 1. Apply Camera Transform (Zoom In & Follow Character)
@@ -1630,7 +1641,7 @@ public class PickleSmashCityMap extends JPanel
             }
             case "lock" -> {
                 AdminCommandState.opponentsUnlocked = false;
-                selectedBarangayOpponentIndex = 1;
+                selectedOpponentIndex = 1;
                 adminStatus = "Opponent locks restored.";
             }
             case "opponent", "enemy" -> {
@@ -1646,6 +1657,7 @@ public class PickleSmashCityMap extends JPanel
                     }
                     if (trainingCourt != null) {
                         trainingCourt.setOpponentIndex(opponentIndex);
+                        selectedOpponentIndex = opponentIndex;
                         adminStatus = "Opponent changed to " + opponentIndex + ".";
                     } else {
                         adminStatus = "Opponent switching requires an active match.";
@@ -1674,6 +1686,14 @@ public class PickleSmashCityMap extends JPanel
                     }
                 } catch (NumberFormatException ignored) {
                     adminStatus = "Usage: score <you> <opponent>";
+                }
+            }
+            case "win" -> {
+                if (trainingCourt != null && currentScene == Scene.TRAINING_COURT) {
+                    trainingCourt.forcePlayerWin();
+                    adminStatus = "Match won.";
+                } else {
+                    adminStatus = "Win requires an active match.";
                 }
             }
             default -> adminStatus = "Unknown command: " + parts[0];
@@ -1802,7 +1822,7 @@ public class PickleSmashCityMap extends JPanel
         for (int character = 0; character < centers.length; character++) {
             int centerX = centers[character];
             boolean locked = character > 0 && !AdminCommandState.opponentsUnlocked;
-            boolean selected = levelRow == 2 && selectedBarangayOpponentIndex == character + 1;
+            boolean selected = selectedOpponentIndex == character + 1;
             int cardX = centerX - 56;
             int cardY = 145;
             g.setColor(new Color(0, 0, 0, 90));
@@ -1999,15 +2019,19 @@ public class PickleSmashCityMap extends JPanel
         keySpaceDown = false;
         isMoving = false;
         walkAnimTimer = 0.0;
+        if (trainingCourt != null) {
+            trainingCourt.clearPressedKeys();
+        }
     }
 
     @Override
     public void keyPressed(KeyEvent e) {
-        if (e.isControlDown() && e.getKeyCode() == KeyEvent.VK_0) {
+        if (e.getKeyCode() == KeyEvent.VK_TAB
+                || (e.isControlDown() && e.getKeyCode() == KeyEvent.VK_0)) {
             adminVisible = !adminVisible;
             if (adminVisible) {
                 adminInput = "";
-                adminStatus = "Commands: unlock | opponent 1-3";
+                adminStatus = "Commands: unlock | opponent 1-3 | score YOU OPP | win";
             }
             clearMovementInput();
             repaint();
@@ -2160,13 +2184,14 @@ public class PickleSmashCityMap extends JPanel
                     && levelSelectionPlayButtonBounds.contains(e.getPoint())
                     && selectedCourtBackgroundAsset != null) {
                 enterTrainingCourt(selectedCourtBackgroundAsset,
-                        selectedLevelRow == 2 ? selectedBarangayOpponentIndex : 0);
+                        selectedOpponentIndex,
+                        selectedLevelRow == 1,
+                        selectedLevelRow == 0);
             } else if (SwingUtilities.isLeftMouseButton(e)
-                    && selectedLevelRow == 2
                     && AdminCommandState.opponentsUnlocked) {
                 int opponentIndex = getLevelSelectionCardAt(e.getPoint());
                 if (opponentIndex >= 0) {
-                    selectedBarangayOpponentIndex = opponentIndex + 1;
+                    selectedOpponentIndex = opponentIndex + 1;
                     repaint();
                 }
             }

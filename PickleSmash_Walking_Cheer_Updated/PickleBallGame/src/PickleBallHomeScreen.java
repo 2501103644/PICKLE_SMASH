@@ -11,6 +11,8 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -30,13 +32,24 @@ public class PickleBallHomeScreen extends JFrame {
     public static final int VIRTUAL_HEIGHT = 180;
     public static final int SCALE = 4;
     private final GameCanvas canvas;
+    private final BackgroundMusic backgroundMusic;
+    private final HoverSound hoverSound;
 
     public PickleBallHomeScreen() {
         setTitle("PICKLE SMASH - THE ULTIMATE PADDLE CHALLENGE");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setResizable(false);
 
-        canvas = new GameCanvas();
+        backgroundMusic = new BackgroundMusic("audio/stadium_rock_rally.wav");
+        hoverSound = new HoverSound("audio/bubble_pop.wav");
+        canvas = new GameCanvas(backgroundMusic, hoverSound);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                backgroundMusic.close();
+                hoverSound.close();
+            }
+        });
         setContentPane(canvas);
         pack();
         setLocationRelativeTo(null);
@@ -883,6 +896,8 @@ public class PickleBallHomeScreen extends JFrame {
         private final CircularMenu<AvatarPreset> avatarMenu = new CircularMenu<>();
         private final Map<MenuAction, Runnable> actionDispatch = new HashMap<>();
         private final Map<MenuAction, Rectangle> buttonHitboxes = new HashMap<>();
+        private final BackgroundMusic backgroundMusic;
+        private final HoverSound hoverSound;
         private static final int SETTINGS_PANEL_X = 44;
         private static final int SETTINGS_PANEL_Y = 45;
         private static final int SETTINGS_PANEL_WIDTH = VIRTUAL_WIDTH - 88;
@@ -890,26 +905,17 @@ public class PickleBallHomeScreen extends JFrame {
         private static final int SETTINGS_CONTENT_LEFT_OFFSET = 12;
         private static final int SETTINGS_SLIDER_X_OFFSET = 116;
         private static final int SETTINGS_SLIDER_WIDTH = 78;
-        private static final int SETTINGS_SLIDER_ROW_ONE_Y_OFFSET = 24;
-        private static final int SETTINGS_SLIDER_ROW_TWO_Y_OFFSET = 40;
-        private static final int SETTINGS_SLIDER_ROW_THREE_Y_OFFSET = 56;
+        private static final int SETTINGS_SLIDER_ROW_ONE_Y_OFFSET = 38;
+        private static final int SETTINGS_SLIDER_ROW_TWO_Y_OFFSET = 58;
         private static final int SETTINGS_SLIDER_HITBOX_X_OFFSET = 112;
         private static final int SETTINGS_SLIDER_HITBOX_Y_OFFSET = -4;
         private static final int SETTINGS_SLIDER_HITBOX_WIDTH = 90;
         private static final int SETTINGS_SLIDER_HITBOX_HEIGHT = 14;
-        private static final int SETTINGS_GENDER_LABEL_Y_OFFSET = 72;
-        private static final int SETTINGS_GENDER_BUTTONS_X_OFFSET = 110;
-        private static final int SETTINGS_GENDER_BUTTONS_Y_OFFSET = 68;
-        private static final int SETTINGS_MALE_BUTTON_WIDTH = 56;
-        private static final int SETTINGS_FEMALE_BUTTON_X_OFFSET = 164;
-        private static final int SETTINGS_FEMALE_BUTTON_WIDTH = 61;
-        private static final int SETTINGS_GENDER_BUTTON_HEIGHT = 14;
         private static final int SETTINGS_BACK_BUTTON_WIDTH = 80;
         private static final int SETTINGS_BACK_BUTTON_HEIGHT = 13;
         private static final int SETTINGS_BACK_BUTTON_Y_OFFSET = 92;
         private static final int SETTINGS_VOLUME_VALUE_X_OFFSET = 5;
         private static final int SETTINGS_SLIDER_X = SETTINGS_PANEL_X + SETTINGS_SLIDER_X_OFFSET;
-        private static final int SETTINGS_GENDER_OPTION = 3;
         private static final int SETTINGS_BACK_OPTION = 2;
         private final Rectangle[] settingsSliderHitboxes = {
                 new Rectangle(
@@ -924,12 +930,6 @@ public class PickleBallHomeScreen extends JFrame {
                                 + SETTINGS_SLIDER_HITBOX_Y_OFFSET,
                         SETTINGS_SLIDER_HITBOX_WIDTH,
                         SETTINGS_SLIDER_HITBOX_HEIGHT),
-                new Rectangle(
-                        SETTINGS_PANEL_X + SETTINGS_SLIDER_HITBOX_X_OFFSET,
-                        SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_THREE_Y_OFFSET
-                                + SETTINGS_SLIDER_HITBOX_Y_OFFSET,
-                        SETTINGS_SLIDER_HITBOX_WIDTH,
-                        SETTINGS_SLIDER_HITBOX_HEIGHT)
         };
         private final Rectangle[] settingsSliderHoverHitboxes = {
                 new Rectangle(
@@ -942,24 +942,7 @@ public class PickleBallHomeScreen extends JFrame {
                         SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_TWO_Y_OFFSET - 4,
                         SETTINGS_PANEL_WIDTH - SETTINGS_CONTENT_LEFT_OFFSET * 2,
                         SETTINGS_SLIDER_HITBOX_HEIGHT),
-                new Rectangle(
-                        SETTINGS_PANEL_X + SETTINGS_CONTENT_LEFT_OFFSET,
-                        SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_THREE_Y_OFFSET - 4,
-                        SETTINGS_PANEL_WIDTH - SETTINGS_CONTENT_LEFT_OFFSET * 2,
-                        SETTINGS_SLIDER_HITBOX_HEIGHT)
         };
-        private final Rectangle settingsMaleHitbox =
-                new Rectangle(
-                        SETTINGS_PANEL_X + SETTINGS_GENDER_BUTTONS_X_OFFSET,
-                        SETTINGS_PANEL_Y + SETTINGS_GENDER_BUTTONS_Y_OFFSET,
-                        SETTINGS_MALE_BUTTON_WIDTH,
-                        SETTINGS_GENDER_BUTTON_HEIGHT);
-        private final Rectangle settingsFemaleHitbox =
-                new Rectangle(
-                        SETTINGS_PANEL_X + SETTINGS_FEMALE_BUTTON_X_OFFSET,
-                        SETTINGS_PANEL_Y + SETTINGS_GENDER_BUTTONS_Y_OFFSET,
-                        SETTINGS_FEMALE_BUTTON_WIDTH,
-                        SETTINGS_GENDER_BUTTON_HEIGHT);
         private final Rectangle settingsBackHitbox = new Rectangle(
                 SETTINGS_PANEL_X + (SETTINGS_PANEL_WIDTH - SETTINGS_BACK_BUTTON_WIDTH) / 2,
                 SETTINGS_PANEL_Y + SETTINGS_BACK_BUTTON_Y_OFFSET,
@@ -984,11 +967,11 @@ public class PickleBallHomeScreen extends JFrame {
         private Gender playerGender = Gender.MALE;
         private Gender hoveredGender;
         private int hoveredSettingsOption = -1;
-        private int musicVolume = 100;
         private int soundFxVolume = 100;
         private int backgroundMusicVolume = 100;
         private int settingsSelection;
         private int draggedSettingsSlider = -1;
+        private MenuAction hoveredHomeButton;
         private final Rectangle maleGenderHitbox = new Rectangle(70, 94, 80, 20);
         private final Rectangle femaleGenderHitbox = new Rectangle(170, 94, 80, 20);
         private String matchBanner = "";
@@ -997,7 +980,9 @@ public class PickleBallHomeScreen extends JFrame {
         private double loadingElapsed;
         private long lastNanoTime;
 
-        public GameCanvas() {
+        public GameCanvas(BackgroundMusic backgroundMusic, HoverSound hoverSound) {
+            this.backgroundMusic = backgroundMusic;
+            this.hoverSound = hoverSound;
             setPreferredSize(new Dimension(VIRTUAL_WIDTH * SCALE, VIRTUAL_HEIGHT * SCALE));
             setFocusable(true);
 
@@ -1259,10 +1244,12 @@ public class PickleBallHomeScreen extends JFrame {
             MouseAdapter mouseHandler = new MouseAdapter() {
                 @Override
                 public void mouseExited(MouseEvent e) {
-                    if (hoveredGender != null || hoveredSettingsOption >= 0 || usernameContinueHovered) {
+                    if (hoveredGender != null || hoveredSettingsOption >= 0 || usernameContinueHovered
+                            || hoveredHomeButton != null) {
                         hoveredGender = null;
                         hoveredSettingsOption = -1;
                         usernameContinueHovered = false;
+                        hoveredHomeButton = null;
                         repaint();
                     }
                 }
@@ -1294,13 +1281,8 @@ public class PickleBallHomeScreen extends JFrame {
                         int x = e.getX() / SCALE;
                         int y = e.getY() / SCALE;
                         int nextHoveredOption = getSettingsOptionAt(x, y);
-                        Gender nextHoveredGender = settingsMaleHitbox.contains(x, y)
-                                ? Gender.MALE
-                                : settingsFemaleHitbox.contains(x, y) ? Gender.FEMALE : null;
-                        if (hoveredSettingsOption != nextHoveredOption
-                                || hoveredGender != nextHoveredGender) {
+                        if (hoveredSettingsOption != nextHoveredOption) {
                             hoveredSettingsOption = nextHoveredOption;
-                            hoveredGender = nextHoveredGender;
                             repaint();
                         }
                         return;
@@ -1309,11 +1291,20 @@ public class PickleBallHomeScreen extends JFrame {
                         return;
                     int vx = e.getX() / SCALE;
                     int vy = e.getY() / SCALE;
+                    MenuAction nextHoveredButton = null;
                     for (Map.Entry<MenuAction, Rectangle> entry : buttonHitboxes.entrySet()) {
                         if (entry.getValue().contains(vx, vy)) {
-                            menu.select(entry.getKey());
+                            nextHoveredButton = entry.getKey();
                             break;
                         }
+                    }
+                    if (hoveredHomeButton != nextHoveredButton) {
+                        hoveredHomeButton = nextHoveredButton;
+                        if (nextHoveredButton != null) {
+                            menu.select(nextHoveredButton);
+                            hoverSound.play();
+                        }
+                        repaint();
                     }
                 }
 
@@ -1435,10 +1426,8 @@ public class PickleBallHomeScreen extends JFrame {
 
         private void adjustSelectedSetting(int direction) {
             switch (settingsSelection) {
-                case 0 -> musicVolume = clampVolume(musicVolume + direction * 5);
-                case 1 -> soundFxVolume = clampVolume(soundFxVolume + direction * 5);
-                case 2 -> backgroundMusicVolume = clampVolume(backgroundMusicVolume + direction * 5);
-                case SETTINGS_GENDER_OPTION -> playerGender = direction < 0 ? Gender.MALE : Gender.FEMALE;
+                case 0 -> setSoundFxVolume(soundFxVolume + direction * 5);
+                case 1 -> setBackgroundMusicVolume(backgroundMusicVolume + direction * 5);
                 default -> {
                     return;
                 }
@@ -1446,9 +1435,7 @@ public class PickleBallHomeScreen extends JFrame {
         }
 
         private void activateSelectedSetting() {
-            if (settingsSelection == SETTINGS_GENDER_OPTION) {
-                playerGender = playerGender == Gender.MALE ? Gender.FEMALE : Gender.MALE;
-            } else if (settingsSelection == SETTINGS_BACK_OPTION) {
+            if (settingsSelection == SETTINGS_BACK_OPTION) {
                 currentState = GameState.HOME;
             }
         }
@@ -1458,9 +1445,6 @@ public class PickleBallHomeScreen extends JFrame {
                 if (settingsSliderHoverHitboxes[i].contains(x, y)) {
                     return i;
                 }
-            }
-            if (settingsMaleHitbox.contains(x, y) || settingsFemaleHitbox.contains(x, y)) {
-                return SETTINGS_GENDER_OPTION;
             }
             return settingsBackHitbox.contains(x, y) ? SETTINGS_BACK_OPTION : -1;
         }
@@ -1484,13 +1468,6 @@ public class PickleBallHomeScreen extends JFrame {
                     return;
                 }
             }
-            if (settingsMaleHitbox.contains(x, y)) {
-                settingsSelection = SETTINGS_GENDER_OPTION;
-                playerGender = Gender.MALE;
-            } else if (settingsFemaleHitbox.contains(x, y)) {
-                settingsSelection = SETTINGS_GENDER_OPTION;
-                playerGender = Gender.FEMALE;
-            }
         }
 
         private void updateSettingsSlider(int slider, int x) {
@@ -1499,11 +1476,20 @@ public class PickleBallHomeScreen extends JFrame {
             int volume = (int) Math.round(
                     (clampedX - SETTINGS_SLIDER_X) * 100.0 / SETTINGS_SLIDER_WIDTH);
             switch (slider) {
-                case 0 -> musicVolume = volume;
-                case 1 -> soundFxVolume = volume;
-                case 2 -> backgroundMusicVolume = volume;
+                case 0 -> setSoundFxVolume(volume);
+                case 1 -> setBackgroundMusicVolume(volume);
                 default -> throw new IllegalArgumentException("Unknown audio slider: " + slider);
             }
+        }
+
+        private void setBackgroundMusicVolume(int volume) {
+            backgroundMusicVolume = clampVolume(volume);
+            backgroundMusic.setVolume(backgroundMusicVolume);
+        }
+
+        private void setSoundFxVolume(int volume) {
+            soundFxVolume = clampVolume(volume);
+            hoverSound.setVolume(soundFxVolume);
         }
 
         private static int clampVolume(int volume) {
@@ -1704,22 +1690,11 @@ public class PickleBallHomeScreen extends JFrame {
                     g, title, titleX, titleY, titleScale, titleSpacing,
                     Palette.BALL_YELLOW, Palette.BTN_OUTLINE);
 
-            // High-contrast subtitle banner
             String sub = "THE ULTIMATE PADDLE CHALLENGE";
             int subW = PixelFont.getWidth(sub, 1, 1);
-            int bannerW = subW + 14;
-            int bannerH = 11;
-            int bannerX = (VIRTUAL_WIDTH - bannerW) / 2;
-            int bannerY = titleY + 27;
-
-            g.setColor(Palette.BTN_OUTLINE);
-            g.fillRect(bannerX - 1, bannerY - 1, bannerW + 2, bannerH + 2);
-            g.setColor(Palette.BTN_IDLE_BG);
-            g.fillRect(bannerX, bannerY, bannerW, bannerH);
-            g.setColor(Palette.GOLD_TRIM);
-            g.drawRect(bannerX, bannerY, bannerW - 1, bannerH - 1);
-
-            PixelFont.draw(g, sub, bannerX + 7, bannerY + 2, 1, 1, Palette.TEXT_WHITE);
+            int subX = (VIRTUAL_WIDTH - subW) / 2;
+            int subY = titleY + 29;
+            PixelFont.draw(g, sub, subX, subY, 1, 1, Palette.TEXT_WHITE);
         }
 
         private void drawPlayingHud(Graphics2D g) {
@@ -1949,43 +1924,11 @@ public class PickleBallHomeScreen extends JFrame {
                     SETTINGS_PANEL_Y,
                     SETTINGS_PANEL_WIDTH,
                     SETTINGS_PANEL_HEIGHT);
-            drawSettingsSlider(g, "MUSIC", 0,
-                    SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_ONE_Y_OFFSET, musicVolume);
-            drawSettingsSlider(g, "SOUND FX", 1,
-                    SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_TWO_Y_OFFSET, soundFxVolume);
+            drawSettingsSlider(g, "SOUND FX", 0,
+                    SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_ONE_Y_OFFSET, soundFxVolume);
             drawSettingsSlider(
-                    g, "BACKGROUND MUSIC", 2,
-                    SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_THREE_Y_OFFSET, backgroundMusicVolume);
-
-            Color genderLabelColor = isSettingsOptionHighlighted(SETTINGS_GENDER_OPTION)
-                    ? Palette.BALL_YELLOW
-                    : Palette.TEXT_WHITE;
-            PixelFont.draw(
-                    g,
-                    "GENDER",
-                    SETTINGS_PANEL_X + SETTINGS_CONTENT_LEFT_OFFSET,
-                    SETTINGS_PANEL_Y + SETTINGS_GENDER_LABEL_Y_OFFSET,
-                    1,
-                    1,
-                    genderLabelColor);
-            drawBeveledButton(
-                    g,
-                    settingsMaleHitbox.x,
-                    settingsMaleHitbox.y,
-                    settingsMaleHitbox.width,
-                    settingsMaleHitbox.height,
-                    Gender.MALE.label,
-                    hoveredGender == Gender.MALE,
-                    false);
-            drawBeveledButton(
-                    g,
-                    settingsFemaleHitbox.x,
-                    settingsFemaleHitbox.y,
-                    settingsFemaleHitbox.width,
-                    settingsFemaleHitbox.height,
-                    Gender.FEMALE.label,
-                    hoveredGender == Gender.FEMALE,
-                    false);
+                    g, "BACKGROUND MUSIC", 1,
+                    SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_TWO_Y_OFFSET, backgroundMusicVolume);
             drawBeveledButton(
                     g,
                     settingsBackHitbox.x,

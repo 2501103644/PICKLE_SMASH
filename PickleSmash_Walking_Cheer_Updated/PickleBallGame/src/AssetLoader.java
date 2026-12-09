@@ -64,6 +64,18 @@ public final class AssetLoader {
         return null;
     }
 
+    public static File resolveAssetFile(String relativePath) {
+        if (relativePath == null || relativePath.trim().isEmpty()) {
+            throw new IllegalArgumentException("Asset path must not be empty.");
+        }
+        File assetsDir = resolveAssetsDirectory();
+        if (assetsDir == null) {
+            return null;
+        }
+        File candidate = new File(assetsDir, relativePath);
+        return candidate.isFile() ? candidate : null;
+    }
+
     private static File resolveAssetsDirectory() {
         if (searchedAssetsDir) {
             return cachedAssetsDir;

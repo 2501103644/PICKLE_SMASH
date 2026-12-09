@@ -5,7 +5,9 @@ This is the current Home Screen development build. It keeps the menu visible whi
 ## Features in this build
 
 - Home Screen menu: PLAY, AVATAR, SETTINGS, CREDITS, and EXIT.
-- Settings screen: adjust music, sound FX, and background music levels (UI only; playback is not wired yet); choose Male or Female.
+- Settings screen: adjust sound effects and background music volume.
+- Stadium Rock Rally loops as background music on the Home Screen and City & Town Map.
+- Bubble Pop plays once when hovering over a Home Screen menu button; the sound-effects slider controls its volume.
 - Automatic court demonstration as soon as the program opens.
 - Players stay within their own half of the blue court and move toward the ball.
 - Four-frame walking animations play only while a player is moving.
@@ -28,6 +30,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/map/` — supplied map pack. Keep its `Atlases/`, `Sprites/`, `Indexes/`, `References/`, and `Docs/` directories in this exact location; do not flatten or rename them.
 - `assets/map/character/player_walk_sheet.png` — checkerboard-background character sheet; the city map and Training Court use its directional idle and walk frames.
 - `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
+- `assets/audio/stadium_rock_rally.wav` — looping Home Screen and City & Town Map background music.
+- `assets/audio/bubble_pop.wav` — Home Screen menu button hover sound.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/trainingcourt.png` — replacement background used only in the Training Court tutorial and live match, behind the player and opponent; its pictured net replaces the generated gameplay net.

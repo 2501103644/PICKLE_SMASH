@@ -210,6 +210,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private final Runnable matchWonAction;
     private final MatchLayoutStore.Layout matchLayout;
     private final BufferedImage trainingCourtBackground;
+    private int opponentIndex;
     private MapAssetRegistry matchAssetRegistry;
     private BufferedImage customMatchBackground;
     private BufferedImage pendingMatchBackgroundImage;
@@ -264,6 +265,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         this.exitAction = exitAction;
         this.continueAction = continueAction;
         this.matchWonAction = matchWonAction;
+        this.opponentIndex = opponentIndex;
         playerServeAnimationFrames = GameplayServeSprites.load("player_serve");
         if (embedded) {
             String backgroundAsset;
@@ -375,6 +377,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void setOpponentIndex(int opponentIndex, boolean cityLevel, boolean provincialLevel) {
+        if (opponentIndex < 1 || opponentIndex > 3) {
+            throw new IllegalArgumentException("The opponent index must be between 1 and 3.");
+        }
         OpponentAnimationSprites baseSprites;
         if (cityLevel) {
             baseSprites = CityOpponentSprites.load(opponentIndex);
@@ -386,6 +391,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         baseOpponentAnimationSprites = baseSprites;
         opponentAnimationSprites = customOpponentAnimationSprites == null
                 ? baseSprites : customOpponentAnimationSprites;
+        this.opponentIndex = opponentIndex;
+        difficulty = opponentIndex == 2 ? Difficulty.PRO
+                : opponentIndex == 1 ? Difficulty.BARANGAY
+                : Difficulty.CASUAL;
         repaint();
     }
 
@@ -427,6 +436,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         scoreYou = Math.max(0, you);
         scoreOpp = Math.max(0, opponent);
         repaint();
+    }
+
+    void clearPressedKeys() {
+        keys.clear();
     }
 
     void forcePlayerWin() {
