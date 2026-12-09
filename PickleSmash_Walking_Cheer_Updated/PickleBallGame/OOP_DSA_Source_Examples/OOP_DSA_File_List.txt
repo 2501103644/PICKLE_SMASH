@@ -1,0 +1,112 @@
+PICKLE SMASH - OOP AND DSA JAVA FILE LIST
+=========================================
+
+REFERENCE FOLDER
+---------------
+PickleBallGame\OOP_DSA_Source_Examples\
+
+The Java files in this folder are study copies. The original game files stay in:
+PickleBallGame\src\
+
+Do not move these copies into src or compile them together with src; they repeat
+the same class names. Comments in the study copies label the relevant lessons.
+
+
+OBJECT-ORIENTED PROGRAMMING (OOP)
+---------------------------------
+
+Encapsulation
+  Opponent.java
+    private index, name, and difficulty fields; constructor validation; getters.
+  PlayerProgress.java
+    private coin, EXP, and opponent-progress state with methods to read/update it.
+
+Abstraction
+  OpponentAnimationSprites.java
+    abstract base type defines the shared animation data for opponent sprites.
+
+Inheritance
+  CityOpponentSprites.java
+  BarangayOpponentSprites.java
+    both extend OpponentAnimationSprites.
+
+Polymorphism
+  TrainingCourt.java
+    uses an OpponentAnimationSprites reference for different level-specific
+    sprite classes.
+
+Composition / object modeling
+  GameLevel.java
+    each level has its reward data and a List of Opponent objects.
+  Opponent.java
+    models the properties of one opponent.
+
+Separation of responsibilities
+  ProgressSaveManager.java
+    handles reading and writing saves separately from PlayerProgress rules.
+
+Other state-and-behavior examples
+  PickleSmash.java
+    match screen and gameplay state.
+  PickleBallHomeScreen.java
+    home screen, menus, and screen behavior.
+  TileMap.java
+    owns tile layers and map rendering/collision behavior.
+
+
+DATA STRUCTURES AND ALGORITHMS (DSA)
+------------------------------------
+
+Arrays / multidimensional arrays
+  TileMap.java
+    byte[][] ground and boolean[][] roads/water represent a 2D tile grid.
+  PlayerProgress.java
+    long[] stores EXP thresholds; boolean[] records three opponent results.
+  PickleSmash.java
+    arrays hold animation frames.
+
+EnumMap and boolean array
+  PlayerProgress.java
+    EnumMap<GameLevel, boolean[]> maps a level to its three completion flags.
+
+List / ArrayList
+  GameLevel.java
+    List<Opponent> stores opponents for each level.
+  PickleBallHomeScreen.java
+    ArrayList stores screen entities and render collections.
+  MapLayoutStore.java
+    ArrayList stores map-layout entries read from or written to disk.
+  TileMap.java
+    ArrayList<int[]> stores horizontal and vertical road definitions.
+
+Map / HashMap
+  PickleBallHomeScreen.java
+    maps menu actions to handlers and button hitboxes.
+
+Set / HashSet
+  PickleSmash.java
+    stores pressed key codes without duplicates.
+
+Deque / ArrayDeque
+  PickleBallHomeScreen.java
+    keeps recent ball-trail points and removes old points from the other end.
+
+Queue / breadth-first search
+  AssetLoader.java
+    FIFO queues search asset directories breadth-first and track directory depth.
+
+Queue / flood fill (connected-component traversal)
+  BarangayOpponentSprites.java
+    FIFO queue visits connected opaque pixels to identify sprite components.
+
+Grid scanning
+  TileMap.java
+    nested loops visit rows and columns to draw, populate, or test the tile grid.
+  PlayerProgress.java
+    a short linear scan finds the next undefeated opponent.
+
+
+TREE DATA STRUCTURE
+-------------------
+No binary tree, TreeMap, or TreeSet is used in these examples. The trees shown
+as game-map scenery are images, not a DSA tree structure.
