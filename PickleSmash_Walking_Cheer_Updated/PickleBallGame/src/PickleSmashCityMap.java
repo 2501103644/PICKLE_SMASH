@@ -40,19 +40,7 @@ public class PickleSmashCityMap extends JPanel
     public static final int WORLD_HEIGHT = TileMap.WORLD_HEIGHT;
     public static final int WINDOW_WIDTH = 1280;
     public static final int WINDOW_HEIGHT = 720;
-    private static final String[][] LEVEL_OPPONENT_NAMES = {
-        { "Steve", "Jamy", "William" },
-        { "Vlad", "Julaysa", "Jai" },
-        { "Dex", "Lexie", "Manny" }
-    };
-    private static final double LEVEL_COMPLETION_CONFETTI_DURATION = 8.0;
-    private static final Color[] LEVEL_COMPLETION_CONFETTI_COLORS = {
-        new Color(250, 204, 21),
-        new Color(56, 189, 248),
-        new Color(74, 222, 128),
-        new Color(251, 113, 133),
-        new Color(248, 250, 252)
-    };
+
     // Pre-rendered terrain, roads, and river tiles
     private BufferedImage worldBaseCache;
     private final TileMap tileMap = new TileMap();
@@ -356,7 +344,8 @@ public class PickleSmashCityMap extends JPanel
                 BufferedImage opponent = characterSheet.getSubimage(
                         sourceX, sheetRow * 256, 256, 256);
                 levelSelectionCharacters[levelRow][character] = opponent;
-                lockedLevelSelectionCharacters[levelRow][character] = createLockedOpponentSprite(opponent);
+                lockedLevelSelectionCharacters[levelRow][character] =
+                        createLockedOpponentSprite(opponent);
             }
         }
 
@@ -616,7 +605,7 @@ public class PickleSmashCityMap extends JPanel
         addMapSpriteProp("office_tower", 1710, 378, 104, 170, 548);
         addBuildingCollision(1375, 423, 250, 104, 66);
         addBuildingCollision(1731, 465, 57, 57, 30);
-        pinBanners.add(new PinBanner("CITY SPORTS COMPLEX", 1575, 368));
+        pinBanners.add(new PinBanner("CITY SPORTS COMPLEX", 1505, 368));
         landmarks.add(new Landmark(
                 "CITY SPORTS COMPLEX", "CITY LEVEL",
                 "The modern sports district, connected to the rest of town by paved streets.", 1640, 572, 112));
@@ -1604,8 +1593,8 @@ public class PickleSmashCityMap extends JPanel
                         buttonY, 76, buttonHeight);
                 String nextLabel = activeDialogue.dialoguePages != null
                         && dialoguePageIndex == activeDialogue.dialoguePages.length - 1
-                                ? "DONE"
-                                : "NEXT";
+                        ? "DONE"
+                        : "NEXT";
                 drawPixelButton(g, dialogueNextButtonBounds.x, dialogueNextButtonBounds.y,
                         dialogueNextButtonBounds.width, dialogueNextButtonBounds.height,
                         nextLabel, false, 2);

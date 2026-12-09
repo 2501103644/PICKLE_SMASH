@@ -105,6 +105,7 @@ public class PickleBallHomeScreen extends JFrame {
 
     enum GameState {
         INTRO,
+        LOADING,
         USERNAME,
         GENDER,
         HOME,
@@ -875,9 +876,6 @@ public class PickleBallHomeScreen extends JFrame {
     static class GameCanvas extends JPanel implements ActionListener {
         private static final double LOADING_DURATION_SECONDS = 3.0;
         private static final double USERNAME_ERROR_DURATION_SECONDS = 1.5;
-        private static final int LOADING_RUNNER_FRAME_COUNT = 6;
-        private static final int LOADING_RUNNER_FRAME_WIDTH = 184;
-        private static final int LOADING_RUNNER_FRAME_HEIGHT = 228;
         private final BufferedImage pixelBuffer;
         private final Timer gameLoop;
         private final List<PixelEntity> worldEntities = new ArrayList<>();
@@ -971,7 +969,6 @@ public class PickleBallHomeScreen extends JFrame {
         private final Rectangle usernameContinueHitbox = new Rectangle(116, 112, 88, 20);
 
         private BufferedImage courtBackground;
-        private BufferedImage[] loadingRunnerFrames;
         private BufferedImage tintedPreview;
         private AvatarPreset tintedPreviewPreset;
         private BufferedImage[] leftPreviewFrames;
@@ -985,7 +982,6 @@ public class PickleBallHomeScreen extends JFrame {
         private double usernameValidationErrorTimer;
         private boolean usernameContinueHovered;
         private Gender playerGender = Gender.MALE;
-        private boolean genderSelected;
         private Gender hoveredGender;
         private int hoveredSettingsOption = -1;
         private int musicVolume = 100;
@@ -1022,7 +1018,6 @@ public class PickleBallHomeScreen extends JFrame {
 
         private void loadAssetsAndEntities() {
             courtBackground = AssetLoader.loadImage("court_background");
-            loadingRunnerFrames = loadLoadingRunnerFrames();
 
             BufferedImage rawSheet = AssetLoader.loadImage("spritesheet");
             BufferedImage cleanSheet = AssetLoader.stripWhiteBackground(rawSheet, 22);
@@ -1087,28 +1082,6 @@ public class PickleBallHomeScreen extends JFrame {
             return frames;
         }
 
-        private BufferedImage[] loadLoadingRunnerFrames() {
-            BufferedImage sheet = AssetLoader.loadImage("loading_runner_sheet");
-            if (sheet == null) {
-                throw new IllegalStateException("Could not load loading_runner_sheet.png");
-            }
-
-            int expectedWidth = LOADING_RUNNER_FRAME_COUNT * LOADING_RUNNER_FRAME_WIDTH;
-            if (sheet.getWidth() != expectedWidth || sheet.getHeight() != LOADING_RUNNER_FRAME_HEIGHT) {
-                throw new IllegalStateException("Unexpected loading runner sprite-sheet dimensions");
-            }
-
-            BufferedImage[] frames = new BufferedImage[LOADING_RUNNER_FRAME_COUNT];
-            for (int i = 0; i < frames.length; i++) {
-                frames[i] = sheet.getSubimage(
-                        i * LOADING_RUNNER_FRAME_WIDTH,
-                        0,
-                        LOADING_RUNNER_FRAME_WIDTH,
-                        LOADING_RUNNER_FRAME_HEIGHT);
-            }
-            return frames;
-        }
-
         private void initMenusAndDispatch() {
             for (MenuAction action : MenuAction.values()) {
                 menu.add(action);
@@ -1159,7 +1132,6 @@ public class PickleBallHomeScreen extends JFrame {
             playerUsername = trimmedUsername;
             usernameValidationError = false;
             usernameValidationErrorTimer = 0;
-            genderSelected = false;
             currentState = GameState.GENDER;
             usernameContinueHovered = false;
         }
@@ -1171,6 +1143,11 @@ public class PickleBallHomeScreen extends JFrame {
                     int code = e.getKeyCode();
 
                     if (currentState == GameState.INTRO) {
+                        beginLoading();
+                        repaint();
+                        return;
+                    }
+                    if (currentState == GameState.LOADING) {
                         return;
                     }
 
@@ -1188,19 +1165,9 @@ public class PickleBallHomeScreen extends JFrame {
 
                     if (currentState == GameState.GENDER) {
                         switch (code) {
-                            case KeyEvent.VK_LEFT, KeyEvent.VK_A -> {
-                                playerGender = Gender.MALE;
-                                genderSelected = true;
-                            }
-                            case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> {
-                                playerGender = Gender.FEMALE;
-                                genderSelected = true;
-                            }
-                            case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> {
-                                if (genderSelected) {
-                                    currentState = GameState.HOME;
-                                }
-                            }
+                            case KeyEvent.VK_LEFT, KeyEvent.VK_A -> playerGender = Gender.MALE;
+                            case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> playerGender = Gender.FEMALE;
+                            case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> currentState = GameState.HOME;
                         }
                         repaint();
                         return;
@@ -1387,17 +1354,22 @@ public class PickleBallHomeScreen extends JFrame {
                     int vx = e.getX() / SCALE;
 
                     if (currentState == GameState.INTRO) {
+                        beginLoading();
+                        repaint();
+                        return;
+                    }
+
+                    if (currentState == GameState.LOADING) {
+                        repaint();
                         return;
                     }
 
                     if (currentState == GameState.GENDER) {
                         if (maleGenderHitbox.contains(vx, vy)) {
                             playerGender = Gender.MALE;
-                            genderSelected = true;
                             currentState = GameState.HOME;
                         } else if (femaleGenderHitbox.contains(vx, vy)) {
                             playerGender = Gender.FEMALE;
-                            genderSelected = true;
                             currentState = GameState.HOME;
                         }
                         repaint();
@@ -1551,7 +1523,7 @@ public class PickleBallHomeScreen extends JFrame {
                     usernameValidationError = false;
                 }
             }
-            if (currentState == GameState.INTRO) {
+            if (currentState == GameState.LOADING) {
                 loadingElapsed = Math.min(LOADING_DURATION_SECONDS, loadingElapsed + dt);
                 if (loadingElapsed >= LOADING_DURATION_SECONDS) {
                     currentState = GameState.USERNAME;
@@ -1627,6 +1599,7 @@ public class PickleBallHomeScreen extends JFrame {
             // 4. Active Screen UI
             switch (currentState) {
                 case INTRO -> drawIntroOverlay(g2);
+                case LOADING -> drawLoadingOverlay(g2);
                 case USERNAME -> drawUsernameOverlay(g2);
                 case GENDER -> drawGenderOverlay(g2);
                 case HOME -> drawHomeMenu(g2);
@@ -1849,7 +1822,7 @@ public class PickleBallHomeScreen extends JFrame {
         }
 
         private void drawIntroOverlay(Graphics2D g) {
-            drawModalFrame(g, "", "");
+            drawModalFrame(g, "", "CLICK ANYWHERE OR PRESS ANY KEY");
             PixelFont.drawCentered(
                     g,
                     "WELCOME TO",
@@ -1870,20 +1843,27 @@ public class PickleBallHomeScreen extends JFrame {
                     g,
                     "GET READY TO PLAY",
                     VIRTUAL_WIDTH / 2,
-                    101,
+                    110,
                     1,
                     1,
                     Palette.TEXT_WHITE);
+        }
+
+        private void beginLoading() {
+            loadingElapsed = 0;
+            currentState = GameState.LOADING;
+        }
+
+        private void drawLoadingOverlay(Graphics2D g) {
+            drawModalFrame(g, "LOADING", "PLEASE WAIT...");
 
             int barX = 76;
-            int barY = 137;
+            int barY = 103;
             int barWidth = 168;
-            int barHeight = 8;
+            int barHeight = 12;
             double progress = Math.min(1.0, loadingElapsed / LOADING_DURATION_SECONDS);
             int filledWidth = (int) Math.round((barWidth - 4) * progress);
 
-            PixelFont.drawCentered(
-                    g, "LOADING...", VIRTUAL_WIDTH / 2, 111, 1, 1, Palette.TEXT_WHITE);
             g.setColor(Palette.BTN_OUTLINE);
             g.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
             g.setColor(Palette.BTN_IDLE_BG);
@@ -1893,22 +1873,17 @@ public class PickleBallHomeScreen extends JFrame {
             if (filledWidth > 0) {
                 g.setColor(Palette.BALL_YELLOW);
                 g.fillRect(barX + 2, barY + 2, filledWidth, barHeight - 4);
+
+                int runnerX = barX + 2
+                        + (int) ((pulseTimer * 72) % Math.max(1, filledWidth));
+                g.setColor(Palette.TEXT_WHITE);
+                g.fillRect(runnerX, barY + 2, Math.min(3, barX + barWidth - runnerX), barHeight - 4);
             }
-
-            BufferedImage runnerFrame = loadingRunnerFrames[
-                    (int) (pulseTimer * 8) % LOADING_RUNNER_FRAME_COUNT];
-            int runnerHeight = 17;
-            int runnerWidth = (int) Math.round(
-                    runnerHeight * (double) LOADING_RUNNER_FRAME_WIDTH / LOADING_RUNNER_FRAME_HEIGHT);
-            int runnerX = barX + 2
-                    + (int) Math.round((barWidth - 4 - runnerWidth) * progress);
-            g.drawImage(runnerFrame, runnerX, barY - runnerHeight, runnerWidth, runnerHeight, null);
-
             PixelFont.drawCentered(
                     g,
                     (int) Math.round(progress * 100) + "%",
                     VIRTUAL_WIDTH / 2,
-                    barY + 13,
+                    barY + 20,
                     1,
                     1,
                     Palette.TEXT_WHITE);
