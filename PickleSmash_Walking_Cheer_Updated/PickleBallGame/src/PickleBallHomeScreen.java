@@ -1186,12 +1186,6 @@ public class PickleBallHomeScreen extends JFrame {
                     }
 
                     if (currentState == GameState.GENDER) {
-                        switch (code) {
-                            case KeyEvent.VK_LEFT, KeyEvent.VK_A -> playerGender = Gender.MALE;
-                            case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> playerGender = Gender.FEMALE;
-                            case KeyEvent.VK_ENTER, KeyEvent.VK_SPACE -> currentState = GameState.HOME;
-                        }
-                        repaint();
                         return;
                     }
 
@@ -1935,7 +1929,7 @@ public class PickleBallHomeScreen extends JFrame {
         }
 
         private void drawGenderOverlay(Graphics2D g) {
-            drawModalFrame(g, "SELECT YOUR GENDER", "LEFT/RIGHT: SELECT  ENTER: CONTINUE");
+            drawModalFrame(g, "SELECT YOUR GENDER", "CLICK MALE OR FEMALE TO CONTINUE");
             drawBeveledButton(
                     g,
                     maleGenderHitbox.x,

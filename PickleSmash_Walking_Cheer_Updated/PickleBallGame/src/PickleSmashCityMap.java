@@ -47,7 +47,6 @@ public class PickleSmashCityMap extends JPanel
     public static final int WORLD_HEIGHT = TileMap.WORLD_HEIGHT;
     public static final int WINDOW_WIDTH = 1280;
     public static final int WINDOW_HEIGHT = 720;
-
     // Pre-rendered terrain, roads, and river tiles
     private BufferedImage worldBaseCache;
     private final TileMap tileMap = new TileMap();
@@ -2271,14 +2270,6 @@ public class PickleSmashCityMap extends JPanel
         g.setColor(new Color(51, 65, 85));
         g.fillOval(centerX - 1, centerY + 1, 3, 3);
         g.fillRect(centerX, centerY + 3, 1, 4);
-    }
-
-    private void drawLevelSelectionArrow(Graphics2D g, int startX, int centerY, int endX) {
-        g.setColor(new Color(148, 163, 184));
-        g.setStroke(new BasicStroke(2f));
-        g.drawLine(startX, centerY, endX - 5, centerY);
-        g.drawLine(endX - 10, centerY - 5, endX - 5, centerY);
-        g.drawLine(endX - 10, centerY + 5, endX - 5, centerY);
     }
 
     private static void drawPixelPanel(Graphics2D g, int x, int y, int w, int h) {
