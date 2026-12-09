@@ -33,7 +33,10 @@ public class PickleBallHomeScreen extends JFrame {
     public static final int SCALE = 4;
     private final GameCanvas canvas;
     private final BackgroundMusic backgroundMusic;
-    private final HoverSound hoverSound;
+    private final BackgroundMusic mapBackgroundMusic;
+    private final BackgroundMusic matchBackgroundMusic;
+    private final ButtonSound hoverSound;
+    private final ButtonSound clickSound;
 
     public PickleBallHomeScreen() {
         setTitle("PICKLE SMASH - THE ULTIMATE PADDLE CHALLENGE");
@@ -41,13 +44,23 @@ public class PickleBallHomeScreen extends JFrame {
         setResizable(false);
 
         backgroundMusic = new BackgroundMusic("audio/stadium_rock_rally.wav");
-        hoverSound = new HoverSound("audio/bubble_pop.wav");
-        canvas = new GameCanvas(backgroundMusic, hoverSound);
+        backgroundMusic.setVolume(35);
+        mapBackgroundMusic = new BackgroundMusic("audio/map_tropical_groove.wav", false);
+        mapBackgroundMusic.setVolume(35);
+        matchBackgroundMusic = new BackgroundMusic("audio/match_energy.wav", false);
+        matchBackgroundMusic.setVolume(35);
+        hoverSound = new ButtonSound("audio/bubble_pop.wav");
+        clickSound = new ButtonSound("audio/retro_click.wav");
+        canvas = new GameCanvas(
+                backgroundMusic, mapBackgroundMusic, matchBackgroundMusic, hoverSound, clickSound);
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
                 backgroundMusic.close();
+                mapBackgroundMusic.close();
+                matchBackgroundMusic.close();
                 hoverSound.close();
+                clickSound.close();
             }
         });
         setContentPane(canvas);
@@ -65,7 +78,16 @@ public class PickleBallHomeScreen extends JFrame {
         SwingUtilities.invokeLater(cityMap::requestFocusInWindow);
     }
 
+    private void playMapMusic() {
+        backgroundMusic.pause();
+        matchBackgroundMusic.pause();
+        mapBackgroundMusic.playFromBeginning();
+    }
+
     private void showHomeScreen() {
+        mapBackgroundMusic.pause();
+        matchBackgroundMusic.pause();
+        backgroundMusic.resume();
         setTitle("PICKLE SMASH - THE ULTIMATE PADDLE CHALLENGE");
         setContentPane(canvas);
         pack();
@@ -897,7 +919,10 @@ public class PickleBallHomeScreen extends JFrame {
         private final Map<MenuAction, Runnable> actionDispatch = new HashMap<>();
         private final Map<MenuAction, Rectangle> buttonHitboxes = new HashMap<>();
         private final BackgroundMusic backgroundMusic;
-        private final HoverSound hoverSound;
+        private final BackgroundMusic mapBackgroundMusic;
+        private final BackgroundMusic matchBackgroundMusic;
+        private final ButtonSound hoverSound;
+        private final ButtonSound clickSound;
         private static final int SETTINGS_PANEL_X = 44;
         private static final int SETTINGS_PANEL_Y = 45;
         private static final int SETTINGS_PANEL_WIDTH = VIRTUAL_WIDTH - 88;
@@ -968,10 +993,11 @@ public class PickleBallHomeScreen extends JFrame {
         private Gender hoveredGender;
         private int hoveredSettingsOption = -1;
         private int soundFxVolume = 100;
-        private int backgroundMusicVolume = 100;
+        private int backgroundMusicVolume = 35;
         private int settingsSelection;
         private int draggedSettingsSlider = -1;
         private MenuAction hoveredHomeButton;
+        private String hoveredUiControl;
         private final Rectangle maleGenderHitbox = new Rectangle(70, 94, 80, 20);
         private final Rectangle femaleGenderHitbox = new Rectangle(170, 94, 80, 20);
         private String matchBanner = "";
@@ -980,9 +1006,17 @@ public class PickleBallHomeScreen extends JFrame {
         private double loadingElapsed;
         private long lastNanoTime;
 
-        public GameCanvas(BackgroundMusic backgroundMusic, HoverSound hoverSound) {
+        public GameCanvas(
+                BackgroundMusic backgroundMusic,
+                BackgroundMusic mapBackgroundMusic,
+                BackgroundMusic matchBackgroundMusic,
+                ButtonSound hoverSound,
+                ButtonSound clickSound) {
             this.backgroundMusic = backgroundMusic;
+            this.mapBackgroundMusic = mapBackgroundMusic;
+            this.matchBackgroundMusic = matchBackgroundMusic;
             this.hoverSound = hoverSound;
+            this.clickSound = clickSound;
             setPreferredSize(new Dimension(VIRTUAL_WIDTH * SCALE, VIRTUAL_HEIGHT * SCALE));
             setFocusable(true);
 
@@ -1095,7 +1129,8 @@ public class PickleBallHomeScreen extends JFrame {
             matchBanner = "";
             matchBannerTimer = 0;
             PickleBallHomeScreen owner = (PickleBallHomeScreen) SwingUtilities.getWindowAncestor(this);
-            PickleSmashCityMap cityMap = new PickleSmashCityMap();
+            PickleSmashCityMap cityMap = new PickleSmashCityMap(
+                    hoverSound, clickSound, mapBackgroundMusic, matchBackgroundMusic, soundFxVolume);
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
             cityMap.setPlayerProfileName(playerUsername);
             cityMap.setExitAction(() -> {
@@ -1103,6 +1138,7 @@ public class PickleBallHomeScreen extends JFrame {
                 currentState = GameState.HOME;
                 owner.showHomeScreen();
             });
+            owner.playMapMusic();
             currentState = GameState.MAP;
             owner.showCityMap(cityMap);
         }
@@ -1128,6 +1164,7 @@ public class PickleBallHomeScreen extends JFrame {
                     int code = e.getKeyCode();
 
                     if (currentState == GameState.INTRO) {
+                        clickSound.play();
                         beginLoading();
                         repaint();
                         return;
@@ -1244,12 +1281,15 @@ public class PickleBallHomeScreen extends JFrame {
             MouseAdapter mouseHandler = new MouseAdapter() {
                 @Override
                 public void mouseExited(MouseEvent e) {
-                    if (hoveredGender != null || hoveredSettingsOption >= 0 || usernameContinueHovered
-                            || hoveredHomeButton != null) {
-                        hoveredGender = null;
-                        hoveredSettingsOption = -1;
-                        usernameContinueHovered = false;
-                        hoveredHomeButton = null;
+                    boolean changed = hoveredGender != null || hoveredSettingsOption >= 0
+                            || usernameContinueHovered || hoveredHomeButton != null
+                            || hoveredUiControl != null;
+                    hoveredGender = null;
+                    hoveredSettingsOption = -1;
+                    usernameContinueHovered = false;
+                    hoveredHomeButton = null;
+                    hoveredUiControl = null;
+                    if (changed) {
                         repaint();
                     }
                 }
@@ -1262,6 +1302,7 @@ public class PickleBallHomeScreen extends JFrame {
                         boolean nextHovered = usernameContinueHitbox.contains(vx, vy);
                         if (usernameContinueHovered != nextHovered) {
                             usernameContinueHovered = nextHovered;
+                            updateUiHover(nextHovered ? "username-continue" : null);
                             repaint();
                         }
                     }
@@ -1273,6 +1314,7 @@ public class PickleBallHomeScreen extends JFrame {
                                 : femaleGenderHitbox.contains(vx, vy) ? Gender.FEMALE : null;
                         if (hoveredGender != nextHovered) {
                             hoveredGender = nextHovered;
+                            updateUiHover(nextHovered == null ? null : "gender-" + nextHovered.name());
                             repaint();
                         }
                         return;
@@ -1283,12 +1325,15 @@ public class PickleBallHomeScreen extends JFrame {
                         int nextHoveredOption = getSettingsOptionAt(x, y);
                         if (hoveredSettingsOption != nextHoveredOption) {
                             hoveredSettingsOption = nextHoveredOption;
+                            updateUiHover(nextHoveredOption >= 0 ? "settings-" + nextHoveredOption : null);
                             repaint();
                         }
                         return;
                     }
-                    if (currentState != GameState.HOME)
+                    if (currentState != GameState.HOME) {
+                        updateUiHover(null);
                         return;
+                    }
                     int vx = e.getX() / SCALE;
                     int vy = e.getY() / SCALE;
                     MenuAction nextHoveredButton = null;
@@ -1302,8 +1347,8 @@ public class PickleBallHomeScreen extends JFrame {
                         hoveredHomeButton = nextHoveredButton;
                         if (nextHoveredButton != null) {
                             menu.select(nextHoveredButton);
-                            hoverSound.play();
                         }
+                        updateUiHover(nextHoveredButton == null ? null : "home-" + nextHoveredButton.name());
                         repaint();
                     }
                 }
@@ -1317,6 +1362,7 @@ public class PickleBallHomeScreen extends JFrame {
                     int y = e.getY() / SCALE;
                     for (int i = 0; i < settingsSliderHitboxes.length; i++) {
                         if (settingsSliderHitboxes[i].contains(x, y)) {
+                            clickSound.play();
                             draggedSettingsSlider = i;
                             settingsSelection = i;
                             updateSettingsSlider(i, x);
@@ -1345,6 +1391,7 @@ public class PickleBallHomeScreen extends JFrame {
                     int vx = e.getX() / SCALE;
 
                     if (currentState == GameState.INTRO) {
+                        clickSound.play();
                         beginLoading();
                         repaint();
                         return;
@@ -1357,9 +1404,11 @@ public class PickleBallHomeScreen extends JFrame {
 
                     if (currentState == GameState.GENDER) {
                         if (maleGenderHitbox.contains(vx, vy)) {
+                            clickSound.play();
                             playerGender = Gender.MALE;
                             currentState = GameState.HOME;
                         } else if (femaleGenderHitbox.contains(vx, vy)) {
+                            clickSound.play();
                             playerGender = Gender.FEMALE;
                             currentState = GameState.HOME;
                         }
@@ -1369,6 +1418,7 @@ public class PickleBallHomeScreen extends JFrame {
 
                     if (currentState == GameState.USERNAME) {
                         if (usernameContinueHitbox.contains(vx, vy)) {
+                            clickSound.play();
                             continueFromUsername();
                         } else if (usernameInputHitbox.contains(vx, vy)) {
                             requestFocusInWindow();
@@ -1378,12 +1428,16 @@ public class PickleBallHomeScreen extends JFrame {
                     }
 
                     if (currentState == GameState.SETTINGS) {
+                        if (settingsBackHitbox.contains(vx, vy)) {
+                            clickSound.play();
+                        }
                         handleSettingsClick(vx, vy);
                         repaint();
                         return;
                     }
 
                     if (currentState == GameState.AVATAR) {
+                        clickSound.play();
                         if (vy >= 138) {
                             currentState = GameState.HOME;
                         } else {
@@ -1394,6 +1448,7 @@ public class PickleBallHomeScreen extends JFrame {
                     }
 
                     if (currentState == GameState.CREDITS) {
+                        clickSound.play();
                         currentState = GameState.HOME;
                         return;
                     }
@@ -1401,6 +1456,7 @@ public class PickleBallHomeScreen extends JFrame {
                     for (Map.Entry<MenuAction, Rectangle> entry : buttonHitboxes.entrySet()) {
                         if (entry.getValue().contains(vx, vy)) {
                             menu.select(entry.getKey());
+                            hoveredHomeButton = null;
                             executeSelectedAction();
                             break;
                         }
@@ -1415,7 +1471,18 @@ public class PickleBallHomeScreen extends JFrame {
             MenuAction selected = menu.getCurrent();
             Runnable command = actionDispatch.get(selected);
             if (command != null) {
+                clickSound.play();
                 command.run();
+            }
+        }
+
+        private void updateUiHover(String controlId) {
+            if (java.util.Objects.equals(hoveredUiControl, controlId)) {
+                return;
+            }
+            hoveredUiControl = controlId;
+            if (controlId != null) {
+                hoverSound.play();
             }
         }
 
@@ -1485,11 +1552,14 @@ public class PickleBallHomeScreen extends JFrame {
         private void setBackgroundMusicVolume(int volume) {
             backgroundMusicVolume = clampVolume(volume);
             backgroundMusic.setVolume(backgroundMusicVolume);
+            mapBackgroundMusic.setVolume(backgroundMusicVolume);
+            matchBackgroundMusic.setVolume(backgroundMusicVolume);
         }
 
         private void setSoundFxVolume(int volume) {
             soundFxVolume = clampVolume(volume);
             hoverSound.setVolume(soundFxVolume);
+            clickSound.setVolume(soundFxVolume);
         }
 
         private static int clampVolume(int volume) {

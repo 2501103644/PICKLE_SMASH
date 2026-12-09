@@ -148,9 +148,13 @@ final class TrainingCourt {
     private final BufferedImage[] normalHitFrames;
     private final Runnable exitAction;
     private final PickleSmash replacementMatch;
+    private final BackgroundMusic backgroundMusic;
+    private final BackgroundMusic matchBackgroundMusic;
+    private Runnable matchFinishedAction;
     private final int targetScore;
     private final boolean cityLevel;
     private final boolean provincialLevel;
+    private final GameLevel gameLevel;
     private int opponentIndex;
     private final Rectangle2D.Double opponentCollisionBounds = new Rectangle2D.Double();
     private final Rectangle[] pauseMenuButtons = new Rectangle[4];
@@ -248,27 +252,65 @@ final class TrainingCourt {
     TrainingCourt(
             BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
             int opponentIndex, boolean cityLevel, boolean provincialLevel) {
-        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, provincialLevel, null, null);
+        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, provincialLevel,
+                null, null, null, null, 100);
     }
 
     TrainingCourt(
             BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
             int opponentIndex, boolean cityLevel, boolean provincialLevel,
             Runnable continueAction, Runnable matchWonAction) {
+        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, provincialLevel,
+                continueAction, matchWonAction, null, null, 100);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int opponentIndex, boolean cityLevel, boolean provincialLevel,
+            Runnable continueAction, Runnable matchWonAction,
+            BackgroundMusic backgroundMusic, int soundEffectsVolume) {
+        this(playerSprites, exitAction, targetScore, opponentIndex, cityLevel, provincialLevel,
+                continueAction, matchWonAction, backgroundMusic, null, soundEffectsVolume);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            int opponentIndex, boolean cityLevel, boolean provincialLevel,
+            Runnable continueAction, Runnable matchWonAction,
+            BackgroundMusic backgroundMusic, BackgroundMusic matchBackgroundMusic,
+            int soundEffectsVolume) {
+        this(playerSprites, exitAction, targetScore,
+                provincialLevel ? GameLevel.PROVINCIAL
+                        : cityLevel ? GameLevel.CITY
+                                : opponentIndex > 0 ? GameLevel.BARANGAY : GameLevel.TRAINING,
+                opponentIndex, continueAction, matchWonAction,
+                backgroundMusic, matchBackgroundMusic, soundEffectsVolume);
+    }
+
+    TrainingCourt(
+            BufferedImage[][][] playerSprites, Runnable exitAction, int targetScore,
+            GameLevel gameLevel, int opponentIndex,
+            Runnable continueAction, Runnable matchFinishedAction,
+            BackgroundMusic backgroundMusic, BackgroundMusic matchBackgroundMusic,
+            int soundEffectsVolume) {
         if (targetScore < 1) {
             throw new IllegalArgumentException("The match target score must be at least one.");
         }
-        if (cityLevel && provincialLevel) {
-            throw new IllegalArgumentException("A match cannot use two opponent levels.");
+        if (gameLevel == null) {
+            throw new IllegalArgumentException("A game level is required.");
         }
-        if (opponentIndex < 0) {
-            throw new IllegalArgumentException("The opponent index cannot be negative.");
+        if (opponentIndex < 0 || opponentIndex > 3
+                || (gameLevel != GameLevel.TRAINING && opponentIndex == 0)) {
+            throw new IllegalArgumentException("The opponent index must be between zero and three.");
         }
         this.targetScore = targetScore;
-        this.cityLevel = cityLevel;
-        this.provincialLevel = provincialLevel;
+        this.gameLevel = gameLevel;
+        this.cityLevel = gameLevel == GameLevel.CITY;
+        this.provincialLevel = gameLevel == GameLevel.PROVINCIAL;
+        this.backgroundMusic = backgroundMusic;
+        this.matchBackgroundMusic = matchBackgroundMusic;
         this.opponentIndex = opponentIndex;
-        if (cityLevel) {
+        if (gameLevel == GameLevel.CITY) {
             OpponentAnimationSprites opponentSprites = CityOpponentSprites.load(opponentIndex);
             this.opponentIdleFrames = opponentSprites.idleFrames;
             this.opponentWalkFrames = opponentSprites.walkFrames;
@@ -276,7 +318,7 @@ final class TrainingCourt {
             this.opponentSwingFrames = opponentSprites.hitFrames;
             this.opponentSmashFrames = opponentSprites.smashFrames;
             this.opponentServeFrames = opponentSprites.serveFrames;
-        } else if (provincialLevel) {
+        } else if (gameLevel == GameLevel.PROVINCIAL) {
             OpponentAnimationSprites opponentSprites =
                     BarangayOpponentSprites.loadProvincial(opponentIndex);
             this.opponentIdleFrames = opponentSprites.idleFrames;
@@ -285,7 +327,7 @@ final class TrainingCourt {
             this.opponentSwingFrames = opponentSprites.hitFrames;
             this.opponentSmashFrames = opponentSprites.smashFrames;
             this.opponentServeFrames = opponentSprites.serveFrames;
-        } else if (opponentIndex > 0) {
+        } else if (gameLevel == GameLevel.BARANGAY || opponentIndex > 1) {
             OpponentAnimationSprites opponentSprites;
             if (opponentIndex == 1) {
                 opponentSprites = BarangayOpponentSprites
@@ -321,9 +363,11 @@ final class TrainingCourt {
             throw new IllegalArgumentException("An exit action is required.");
         }
         this.exitAction = exitAction;
+        this.matchFinishedAction = matchFinishedAction;
         this.replacementMatch = new PickleSmash(
-                true, exitAction, opponentIndex, cityLevel, provincialLevel,
-                continueAction, matchWonAction);
+                true, this::leaveMatch, opponentIndex, gameLevel,
+                continueAction, this::handleMatchFinished);
+        this.replacementMatch.setSoundEffectsVolume(soundEffectsVolume);
         this.replacementMatch.setPlayerAnimationSprites(this.playerSprites);
         this.replacementMatch.setPlayerShotAnimationFrames(this.normalHitFrames, this.smashFrames);
     }
@@ -333,7 +377,11 @@ final class TrainingCourt {
     }
 
     boolean usesBarangayOpponentIndex(int opponentIndex) {
-        return !cityLevel && !provincialLevel && this.opponentIndex == opponentIndex;
+        return gameLevel == GameLevel.BARANGAY && this.opponentIndex == opponentIndex;
+    }
+
+    boolean usesGameLevelOpponent(GameLevel level, int opponentIndex) {
+        return gameLevel == level && this.opponentIndex == opponentIndex;
     }
 
     boolean usesCityOpponentIndex(int opponentIndex) {
@@ -350,7 +398,7 @@ final class TrainingCourt {
         }
         this.opponentIndex = opponentIndex;
         if (replacementMatch != null) {
-            replacementMatch.setOpponentIndex(opponentIndex, cityLevel, provincialLevel);
+            replacementMatch.setOpponentIndex(opponentIndex, gameLevel);
         }
     }
 
@@ -358,6 +406,19 @@ final class TrainingCourt {
         if (replacementMatch != null) {
             replacementMatch.setMatchScore(you, opponent);
         }
+    }
+
+    void setMatchWonAction(Runnable matchWonAction) {
+        this.matchFinishedAction = matchWonAction;
+    }
+
+    boolean didPlayerWin() {
+        return replacementMatch.didPlayerWin();
+    }
+
+    void startRematch() {
+        replacementMatch.startEmbeddedMatch();
+        startMatchMusic();
     }
 
     void forcePlayerWin() {
@@ -369,16 +430,7 @@ final class TrainingCourt {
     }
 
     void initialize(int width, int height) {
-        String nextBackgroundAsset;
-        if (cityLevel) {
-            nextBackgroundAsset = "city_level_court";
-        } else if (provincialLevel) {
-            nextBackgroundAsset = "provincial_level_court";
-        } else if (opponentIndex > 0) {
-            nextBackgroundAsset = "barangay_court";
-        } else {
-            nextBackgroundAsset = "trainingcourt";
-        }
+        String nextBackgroundAsset = gameLevel.getCourtAsset();
         if (!nextBackgroundAsset.equals(backgroundAssetName)) {
             background = requireImage(nextBackgroundAsset);
             backgroundAssetName = nextBackgroundAsset;
@@ -502,6 +554,7 @@ final class TrainingCourt {
         }
         if (isMovementKey(code)) {
             state = State.ACTIVE;
+            startMatchMusic();
             replacementMatch.keyPressed(event);
         }
     }
@@ -1638,7 +1691,16 @@ final class TrainingCourt {
                     hoveredPauseMenuOption = -1;
                 }
                 case 1 -> restartMatch(width, height);
-                case 2 -> musicEnabled = !musicEnabled;
+                case 2 -> {
+                    musicEnabled = !musicEnabled;
+                    if (matchBackgroundMusic != null) {
+                        if (musicEnabled) {
+                            matchBackgroundMusic.resume();
+                        } else {
+                            matchBackgroundMusic.pause();
+                        }
+                    }
+                }
                 case 3 -> exit();
                 default -> throw new IllegalStateException("Unknown match-menu option: " + i);
             }
@@ -1649,28 +1711,41 @@ final class TrainingCourt {
     private void restartMatch(int width, int height) {
         initialize(width, height);
         state = State.ACTIVE;
+        startMatchMusic();
         hoveredPauseMenuOption = -1;
         statusMessage = "MATCH RESTARTED";
         statusTimer = 1.2;
     }
 
-    boolean mouseMoved(int x, int y) {
+    int mouseMoved(int x, int y, int width, int height) {
         if (state != State.TUTORIAL) {
             return replacementMatch.handleMouseMoved(x, y);
         }
-        if (state != State.PAUSED) {
-            return false;
+        int button = buttonAt(x, y, width, height);
+        if (state == State.PAUSED) {
+            hoveredPauseMenuOption = button >= 10 ? button - 10 : -1;
         }
-        int nextHoveredOption = -1;
-        for (int i = 0; i < pauseMenuButtons.length; i++) {
-            Rectangle button = pauseMenuButtons[i];
-            if (button != null && button.contains(x, y)) {
-                nextHoveredOption = i;
-                break;
+        return button;
+    }
+
+    int buttonAt(int x, int y, int width, int height) {
+        if (state != State.TUTORIAL) {
+            return replacementMatch.buttonAt(x, y);
+        }
+        if (state == State.PAUSED) {
+            for (int i = 0; i < pauseMenuButtons.length; i++) {
+                Rectangle button = pauseMenuButtons[i];
+                if (button != null && button.contains(x, y)) {
+                    return 10 + i;
+                }
             }
+            return -1;
         }
-        hoveredPauseMenuOption = nextHoveredOption;
-        return nextHoveredOption >= 0;
+        Rectangle backButton = getTutorialBackBounds(width, height);
+        if (backButton != null && backButton.contains(x, y)) {
+            return 1;
+        }
+        return getTutorialOkayBounds(width, height).contains(x, y) ? 0 : -1;
     }
 
     private void drawHudPanel(Graphics2D g, Rectangle bounds) {
@@ -1879,6 +1954,7 @@ final class TrainingCourt {
             tutorialStage = TutorialStage.OBJECTIVE;
         } else {
             state = State.ACTIVE;
+            startMatchMusic();
         }
     }
 
@@ -1901,7 +1977,36 @@ final class TrainingCourt {
         }
         state = State.READY;
         clearMovementKeys();
+        leaveMatch();
+    }
+
+    private void startMatchMusic() {
+        if (backgroundMusic != null) {
+            backgroundMusic.pause();
+        }
+        if (matchBackgroundMusic != null) {
+            if (musicEnabled) {
+                matchBackgroundMusic.playFromBeginning();
+            } else {
+                matchBackgroundMusic.pause();
+            }
+        }
+    }
+
+    private void leaveMatch() {
+        if (matchBackgroundMusic != null) {
+            matchBackgroundMusic.pause();
+        }
+        if (backgroundMusic != null) {
+            backgroundMusic.resume();
+        }
         exitAction.run();
+    }
+
+    private void handleMatchFinished() {
+        if (matchFinishedAction != null) {
+            matchFinishedAction.run();
+        }
     }
 
     private void clearMovementKeys() {

@@ -13,11 +13,17 @@ public final class BackgroundMusic implements AutoCloseable {
     private static final Logger LOGGER = Logger.getLogger(BackgroundMusic.class.getName());
 
     private boolean closed;
+    private boolean playing;
     private boolean volumeControlWarningLogged;
     private Clip clip;
     private int volume = 100;
 
     public BackgroundMusic(String assetPath) {
+        this(assetPath, true);
+    }
+
+    public BackgroundMusic(String assetPath, boolean startImmediately) {
+        playing = startImmediately;
         Thread loader = new Thread(() -> startLoop(assetPath), "background-music");
         loader.setDaemon(true);
         loader.start();
@@ -40,10 +46,44 @@ public final class BackgroundMusic implements AutoCloseable {
                 }
                 clip = loadedClip;
                 applyVolume();
-                loadedClip.loop(Clip.LOOP_CONTINUOUSLY);
+                if (playing) {
+                    loadedClip.loop(Clip.LOOP_CONTINUOUSLY);
+                }
             }
         } catch (UnsupportedAudioFileException | IOException | LineUnavailableException ex) {
             LOGGER.log(Level.SEVERE, "Unable to play background music: " + musicFile.getAbsolutePath(), ex);
+        }
+    }
+
+    public synchronized void playFromBeginning() {
+        if (closed) {
+            return;
+        }
+        playing = true;
+        if (clip != null) {
+            clip.stop();
+            clip.setFramePosition(0);
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
+        }
+    }
+
+    public synchronized void pause() {
+        playing = false;
+        if (clip != null) {
+            clip.stop();
+        }
+    }
+
+    public synchronized void resume() {
+        if (closed) {
+            return;
+        }
+        playing = true;
+        if (clip != null && !clip.isRunning()) {
+            if (clip.getFramePosition() >= clip.getFrameLength()) {
+                clip.setFramePosition(0);
+            }
+            clip.loop(Clip.LOOP_CONTINUOUSLY);
         }
     }
 

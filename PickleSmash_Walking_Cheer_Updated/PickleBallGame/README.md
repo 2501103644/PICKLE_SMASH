@@ -5,9 +5,14 @@ This is the current Home Screen development build. It keeps the menu visible whi
 ## Features in this build
 
 - Home Screen menu: PLAY, AVATAR, SETTINGS, CREDITS, and EXIT.
-- Settings screen: adjust sound effects and background music volume.
-- Stadium Rock Rally loops as background music on the Home Screen and City & Town Map.
-- Bubble Pop plays once when hovering over a Home Screen menu button; the sound-effects slider controls its volume.
+- Settings screen: adjust button and match sound effects, plus background music volume.
+- Four-level progression: Training, Barangay, City, and Provincial, with three sequential opponents per level. Winning unlocks the next opponent and completing all three unlocks the next level.
+- First-time victories award level-based coins and EXP. Player level, opponent completions, coins, and EXP persist in `%USERPROFILE%\.pickle-smash\player-progress.properties`; replays do not duplicate rewards.
+- Level selection shows all four levels, completion progress, opponent status, difficulty, and rewards. Match results include victory/defeat rewards, level-up progress, and the Provincial Champion finale.
+- Stadium Rock Rally loops on the Home Screen; Map Tropical Groove loops on the City & Town Map. The Background Music setting adjusts both tracks.
+- Bubble Pop plays once when hovering over interactive buttons throughout the game; the sound-effects slider controls its volume.
+- Retro Click plays when activating interactive buttons throughout the game.
+- Typing Demo Slow loops while NPC dialogue is being revealed and stops when the text finishes or the conversation closes.
 - Automatic court demonstration as soon as the program opens.
 - Players stay within their own half of the blue court and move toward the ball.
 - Four-frame walking animations play only while a player is moving.
@@ -23,6 +28,9 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `src/PickleBallHomeScreen.java` — main Swing window, live demo loop, menu states, player movement, walk/swing animation states, ball physics, and moving clouds.
 - `src/PickleSmashCityMap.java` — walkable town map opened from PLAY; uses directional idle and walk animations and adds camera-follow movement, collisions, and landmark prompts.
 - `src/TrainingCourt.java` — training-court scene rendered and updated through the city map's existing game loop.
+- `src/GameLevel.java` and `src/Opponent.java` — level and opponent definitions, reward values, names, and difficulty labels.
+- `src/PlayerProgress.java` — progression rules, first-win reward accounting, opponent unlocks, and EXP-based player levels.
+- `src/ProgressSaveManager.java` — atomic load/save of player progression in the user profile directory.
 - `src/TileMap.java` — separate 64 x 36 ground, road, sidewalk, and water layers using 32-pixel tiles.
 - `src/MapAssetRegistry.java` — named map asset keys and their paths inside the supplied map pack, including the playable character, animated NPCs, and flower/bush decorations for the editor.
 - `src/MapEditor.java` — visual map editor for placing, resizing, dragging, removing, and layering registry assets and animated NPCs.
@@ -30,8 +38,14 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/map/` — supplied map pack. Keep its `Atlases/`, `Sprites/`, `Indexes/`, `References/`, and `Docs/` directories in this exact location; do not flatten or rename them.
 - `assets/map/character/player_walk_sheet.png` — checkerboard-background character sheet; the city map and Training Court use its directional idle and walk frames.
 - `assets/map/characters/npc_idle_sheet.png` — four-row NPC sheet used for animated, placeable map characters.
-- `assets/audio/stadium_rock_rally.wav` — looping Home Screen and City & Town Map background music.
+- `assets/audio/stadium_rock_rally.wav` — looping Home Screen background music.
+- `assets/audio/map_tropical_groove.wav` — looping City & Town Map background music.
+- `assets/audio/match_energy.wav` — looping Training Court and level match background music.
 - `assets/audio/bubble_pop.wav` — Home Screen menu button hover sound.
+- `assets/audio/retro_click.wav` — Home Screen button click sound.
+- `assets/audio/npc_typing.wav` — NPC dialogue typing sound.
+- `assets/audio/victory_sound.wav` — match victory sound effect.
+- `assets/audio/game_over.wav` — match loss sound effect.
 - `src/Main.java` — Pickle Smash application launcher; starts the home screen on Swing's event thread.
 - `src/AssetLoader.java` — image loading, sprite sheet slicing, transparency processing, and jersey tinting.
 - `assets/trainingcourt.png` — replacement background used only in the Training Court tutorial and live match, behind the player and opponent; its pictured net replaces the generated gameplay net.
@@ -101,7 +115,8 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
 - Settings: UP/DOWN to select, LEFT/RIGHT to adjust, click and drag volume sliders, or choose Male/Female. ESC or BACK returns Home.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
-- City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens a coach's level overlay; PLAY MATCH starts a court match, and Coach Rey opens training directly. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
+- City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens the level selector; Coach Rey opens it on Training. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
+- Level and opponent selection: choose a level card to view its three opponents, status, difficulty, and first-win rewards. Select an available or defeated opponent and press PLAY MATCH; match results offer CONTINUE, REMATCH, and LEVEL SELECT.
 - Training Court: WASD or arrow keys to move; hold SHIFT to jog. Left-click from behind the baseline to serve, then left-click to hit; right-click to smash. The serve and return must each bounce before volleying. Click BACK TO TOWN or press ESC to return to the map.
 - Match editor: During a live match, press F2 to pause and edit the actual gameplay scene. Add assets from the shared map asset library, drag assets or characters to reposition them, use T and the yellow corner handle to resize assets, R to rotate selected assets, and +/- to resize a selected character. **BG** imports a full-scene image (including its court), while **PLAYER** and **OPPONENT** replace the live character animation sheets. Player sheets must use the existing 1152 x 380+ layout; opponent sheets must use the existing 1536 x 1024 layout. Ctrl+S or Save writes `assets/match-layout.csv`; imported art is stored alongside it as `assets/match-background.png`, `assets/match-player-sheet.png`, and `assets/match-opponent-sheet.png`. Reset restores the built-in art; Done or F2 returns to play.
 

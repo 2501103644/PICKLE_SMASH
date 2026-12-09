@@ -9,16 +9,17 @@ import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
-public final class HoverSound implements AutoCloseable {
-    private static final Logger LOGGER = Logger.getLogger(HoverSound.class.getName());
+public final class ButtonSound implements AutoCloseable {
+    private static final Logger LOGGER = Logger.getLogger(ButtonSound.class.getName());
 
     private boolean closed;
+    private boolean pendingPlay;
     private boolean volumeControlWarningLogged;
     private Clip clip;
     private int volume = 100;
 
-    public HoverSound(String assetPath) {
-        Thread loader = new Thread(() -> load(assetPath), "button-hover-sound");
+    public ButtonSound(String assetPath) {
+        Thread loader = new Thread(() -> load(assetPath), "button-sound");
         loader.setDaemon(true);
         loader.start();
     }
@@ -26,7 +27,7 @@ public final class HoverSound implements AutoCloseable {
     private void load(String assetPath) {
         File soundFile = AssetLoader.resolveAssetFile(assetPath);
         if (soundFile == null) {
-            LOGGER.severe("Button hover sound asset not found: " + assetPath);
+            LOGGER.severe("Button sound asset not found: " + assetPath);
             return;
         }
 
@@ -40,16 +41,28 @@ public final class HoverSound implements AutoCloseable {
                 }
                 clip = loadedClip;
                 applyVolume();
+                if (pendingPlay) {
+                    startPlayback();
+                    pendingPlay = false;
+                }
             }
         } catch (UnsupportedAudioFileException | IOException | LineUnavailableException ex) {
-            LOGGER.log(Level.SEVERE, "Unable to load button hover sound: " + soundFile.getAbsolutePath(), ex);
+            LOGGER.log(Level.SEVERE, "Unable to load button sound: " + soundFile.getAbsolutePath(), ex);
         }
     }
 
     public synchronized void play() {
-        if (clip == null || closed) {
+        if (closed) {
             return;
         }
+        if (clip == null) {
+            pendingPlay = true;
+            return;
+        }
+        startPlayback();
+    }
+
+    private void startPlayback() {
         clip.stop();
         clip.setFramePosition(0);
         clip.start();
@@ -74,13 +87,14 @@ public final class HoverSound implements AutoCloseable {
             gain.setValue(level);
         } else if (!volumeControlWarningLogged) {
             volumeControlWarningLogged = true;
-            LOGGER.warning("Audio output does not support button hover sound volume control.");
+            LOGGER.warning("Audio output does not support button sound volume control.");
         }
     }
 
     @Override
     public synchronized void close() {
         closed = true;
+        pendingPlay = false;
         if (clip != null) {
             clip.stop();
             clip.close();

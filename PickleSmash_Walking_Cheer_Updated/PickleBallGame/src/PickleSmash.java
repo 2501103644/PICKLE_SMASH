@@ -19,6 +19,9 @@ import java.util.concurrent.*;
  */
 public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
+    private static final ButtonSound VICTORY_SOUND = new ButtonSound("audio/victory_sound.wav");
+    private static final ButtonSound LOSS_SOUND = new ButtonSound("audio/game_over.wav");
+
     // ======================================================================
     // 0. CONSTANTS
     // ======================================================================
@@ -58,7 +61,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     // 1. AUDIO (synthesized retro sounds via javax.sound.sampled)
     // ======================================================================
     static class Audio {
-        boolean enabled = true;
+        volatile boolean enabled = true;
+        private volatile int volume = 100;
         final ExecutorService pool = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r); t.setDaemon(true); return t;
         });
@@ -68,7 +72,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         static final float SR = 22050f;
 
         void tone(double freq, String type, double dur, double vol, double slideTo) {
-            if (!enabled) return;
+            int currentVolume = volume;
+            if (!enabled || currentVolume == 0) return;
+            double adjustedVolume = vol * currentVolume / 100.0;
             pool.submit(() -> {
                 try {
                     int n = (int) (SR * dur);
@@ -86,7 +92,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                             case "triangle": s = 2 * Math.abs(p / Math.PI - 1) - 1; break;
                             default:         s = Math.sin(p);
                         }
-                        double env = vol * Math.pow(0.001 / vol, t);
+                        double env = adjustedVolume * Math.pow(0.001 / adjustedVolume, t);
                         short v = (short) (s * env * 32767 * 0.6);
                         data[2 * i] = (byte) (v & 0xff);
                         data[2 * i + 1] = (byte) ((v >> 8) & 0xff);
@@ -99,6 +105,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 } catch (Exception ignored) { /* no audio device: stay silent */ }
             });
         }
+        void setVolume(int volume) { this.volume = Math.max(0, Math.min(100, volume)); }
         void tone(double f, String type, double dur, double vol) { tone(f, type, dur, vol, -1); }
         void later(int ms, Runnable r) { sched.schedule(r, ms, TimeUnit.MILLISECONDS); }
 
@@ -115,11 +122,19 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             later(200, () -> tone(783.99, "square", 0.22, 0.16));
         }
         void winMatch() {
-            double[] notes = {523.25, 659.25, 783.99, 1046.5};
-            for (int i = 0; i < notes.length; i++) { final double nn = notes[i]; later(i * 130, () -> tone(nn, "square", 0.18, 0.18)); }
+            VICTORY_SOUND.play();
+        }
+        void loseMatch() {
+            LOSS_SOUND.play();
         }
     }
     final Audio sfx = new Audio();
+
+    void setSoundEffectsVolume(int volume) {
+        sfx.setVolume(volume);
+        VICTORY_SOUND.setVolume(volume);
+        LOSS_SOUND.setVolume(volume);
+    }
 
     // ======================================================================
     // 2. GAME OBJECTS
@@ -207,10 +222,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private OpponentAnimationSprites baseOpponentAnimationSprites;
     private GameplayOpponentSprites customOpponentAnimationSprites;
     private final Runnable continueAction;
-    private final Runnable matchWonAction;
+    private Runnable matchFinishedAction;
+    private GameLevel gameLevel;
     private final MatchLayoutStore.Layout matchLayout;
     private final BufferedImage trainingCourtBackground;
     private int opponentIndex;
+    private int difficultyTier;
     private MapAssetRegistry matchAssetRegistry;
     private BufferedImage customMatchBackground;
     private BufferedImage pendingMatchBackgroundImage;
@@ -261,23 +278,25 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     PickleSmash(
             boolean embedded, Runnable exitAction, int opponentIndex,
             boolean cityLevel, boolean provincialLevel,
-            Runnable continueAction, Runnable matchWonAction) {
+            Runnable continueAction, Runnable matchFinishedAction) {
+        this(embedded, exitAction, opponentIndex,
+                provincialLevel ? GameLevel.PROVINCIAL
+                        : cityLevel ? GameLevel.CITY
+                                : opponentIndex > 0 ? GameLevel.BARANGAY : GameLevel.TRAINING,
+                continueAction, matchFinishedAction);
+    }
+
+    PickleSmash(
+            boolean embedded, Runnable exitAction, int opponentIndex, GameLevel gameLevel,
+            Runnable continueAction, Runnable matchFinishedAction) {
         this.exitAction = exitAction;
         this.continueAction = continueAction;
-        this.matchWonAction = matchWonAction;
+        this.matchFinishedAction = matchFinishedAction;
+        this.gameLevel = java.util.Objects.requireNonNull(gameLevel, "gameLevel");
         this.opponentIndex = opponentIndex;
         playerServeAnimationFrames = GameplayServeSprites.load("player_serve");
         if (embedded) {
-            String backgroundAsset;
-            if (cityLevel) {
-                backgroundAsset = "city_level_court";
-            } else if (provincialLevel) {
-                backgroundAsset = "provincial_level_court";
-            } else if (opponentIndex > 0) {
-                backgroundAsset = "barangay_court";
-            } else {
-                backgroundAsset = "trainingcourt";
-            }
+            String backgroundAsset = gameLevel.getCourtAsset();
             trainingCourtBackground = AssetLoader.loadImage(backgroundAsset);
             if (trainingCourtBackground == null) {
                 throw new IllegalStateException("Could not load assets/" + backgroundAsset + ".png");
@@ -317,14 +336,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 }
             }
         }
-        if (cityLevel) {
-            this.opponentAnimationSprites = CityOpponentSprites.load(opponentIndex);
-        } else if (provincialLevel) {
-            this.opponentAnimationSprites =
-                    BarangayOpponentSprites.loadProvincial(opponentIndex);
-        } else {
-            this.opponentAnimationSprites = loadBarangayOpponent(opponentIndex);
-        }
+        this.opponentAnimationSprites = loadOpponentSprites(gameLevel, opponentIndex);
         baseOpponentAnimationSprites = opponentAnimationSprites;
         if (customOpponentAnimationSprites != null) {
             opponentAnimationSprites = customOpponentAnimationSprites;
@@ -352,9 +364,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             matchAssetRegistry = new MapAssetRegistry();
         }
         opponent.aiTargetX = 20;
-        difficulty = opponentIndex == 2 ? Difficulty.PRO
-                : opponentIndex == 1 ? Difficulty.BARANGAY
-                : Difficulty.CASUAL;
+        updateOpponentDifficulty();
 
         resetMatch();
         if (embedded) closeModal();
@@ -377,25 +387,32 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void setOpponentIndex(int opponentIndex, boolean cityLevel, boolean provincialLevel) {
+        GameLevel level = provincialLevel ? GameLevel.PROVINCIAL
+                : cityLevel ? GameLevel.CITY : GameLevel.BARANGAY;
+        setOpponentIndex(opponentIndex, level);
+    }
+
+    void setOpponentIndex(int opponentIndex, GameLevel level) {
         if (opponentIndex < 1 || opponentIndex > 3) {
             throw new IllegalArgumentException("The opponent index must be between 1 and 3.");
         }
-        OpponentAnimationSprites baseSprites;
-        if (cityLevel) {
-            baseSprites = CityOpponentSprites.load(opponentIndex);
-        } else if (provincialLevel) {
-            baseSprites = BarangayOpponentSprites.loadProvincial(opponentIndex);
-        } else {
-            baseSprites = loadBarangayOpponent(opponentIndex);
-        }
+        this.gameLevel = java.util.Objects.requireNonNull(level, "level");
+        OpponentAnimationSprites baseSprites = loadOpponentSprites(level, opponentIndex);
         baseOpponentAnimationSprites = baseSprites;
         opponentAnimationSprites = customOpponentAnimationSprites == null
                 ? baseSprites : customOpponentAnimationSprites;
         this.opponentIndex = opponentIndex;
-        difficulty = opponentIndex == 2 ? Difficulty.PRO
-                : opponentIndex == 1 ? Difficulty.BARANGAY
-                : Difficulty.CASUAL;
+        updateOpponentDifficulty();
         repaint();
+    }
+
+    private void updateOpponentDifficulty() {
+        difficultyTier = gameLevel.ordinal() * 3 + Math.max(0, opponentIndex - 1);
+        difficulty = switch (gameLevel) {
+            case TRAINING -> opponentIndex <= 1 ? Difficulty.CASUAL
+                    : opponentIndex == 2 ? Difficulty.BARANGAY : Difficulty.PRO;
+            case BARANGAY, CITY, PROVINCIAL -> Difficulty.PRO;
+        };
     }
 
     void setPlayerAnimationSprites(BufferedImage[][][] sprites) {
@@ -432,10 +449,38 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         return null;
     }
 
+    private static OpponentAnimationSprites loadOpponentSprites(GameLevel level, int opponentIndex) {
+        return switch (level) {
+            case TRAINING -> switch (opponentIndex) {
+                case 0 -> GameplayOpponentSprites.load();
+                case 1 -> GameplayOpponentSprites.load();
+                case 2 -> BarangayOpponentSprites.load("levels/barangay/pink_pickleball_character");
+                case 3 -> BarangayOpponentSprites
+                        .load("levels/barangay/chibi_paddle_game_animation");
+                default -> throw new IllegalArgumentException("Invalid training opponent index.");
+            };
+            case BARANGAY -> loadBarangayOpponent(opponentIndex);
+            case CITY -> CityOpponentSprites.load(opponentIndex);
+            case PROVINCIAL -> BarangayOpponentSprites.loadProvincial(opponentIndex);
+        };
+    }
+
     void setMatchScore(int you, int opponent) {
         scoreYou = Math.max(0, you);
         scoreOpp = Math.max(0, opponent);
         repaint();
+    }
+
+    boolean didPlayerWin() {
+        return youWon;
+    }
+
+    int getPlayerScore() {
+        return scoreYou;
+    }
+
+    int getOpponentScore() {
+        return scoreOpp;
     }
 
     void clearPressedKeys() {
@@ -453,7 +498,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         youWon = true;
         sfx.winMatch();
         startVictoryCelebration();
-        if (matchWonAction != null) matchWonAction.run();
+        if (matchFinishedAction != null) matchFinishedAction.run();
         bannerText = "CHAMPION! YOU WIN!";
         statusText = "ADMIN COMMAND: MATCH WON";
         ruleHintText = "YOU WON THE MATCH.";
@@ -568,10 +613,14 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             mode = Mode.GAMEOVER;
             modalVisible = false;
             gameOverTimer = 0.9;
-            sfx.winMatch();
             youWon = scoreYou > scoreOpp;
-            if (youWon) startVictoryCelebration();
-            if (youWon && matchWonAction != null) matchWonAction.run();
+            if (youWon) {
+                sfx.winMatch();
+                startVictoryCelebration();
+            } else {
+                sfx.loseMatch();
+            }
+            if (matchFinishedAction != null) matchFinishedAction.run();
             bannerText = youWon ? "CHAMPION! YOU WIN!" : "MATCH OVER - OPP WINS";
         }
     }
@@ -697,7 +746,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             ruleHintText = "TWO-BOUNCE RULE: RECEIVER MUST LET SERVE BOUNCE";
         } else {
             ball.x = opponent.x - 0.9; ball.y = opponent.y; ball.z = 2.1;
-            double targetY = (side.equals("RIGHT") ? 5.0 : -5.0) + (rng.nextDouble() - 0.5) * 2.2;
+            double serveVariance = Math.max(0.35, 2.2 - difficultyTier * 0.12);
+            double targetY = (side.equals("RIGHT") ? 5.0 : -5.0)
+                    + (rng.nextDouble() - 0.5) * serveVariance;
             launchBallToTarget(-15.5, targetY, 21.5, false);
             bannerText = "SERVE IN PLAY";
             statusText = "LET SERVE BOUNCE BEFORE HITTING!";
@@ -753,11 +804,12 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         sfx.paddleHit(canSmash);
 
         double targetY;
-        if (difficulty == Difficulty.CASUAL) {
-            targetY = player.y + (rng.nextDouble() - 0.5) * difficulty.errorMargin;
+        double errorMargin = difficulty.errorMargin / (1.0 + difficultyTier * 0.12);
+        if (gameLevel == GameLevel.TRAINING && opponentIndex == 1) {
+            targetY = player.y + (rng.nextDouble() - 0.5) * errorMargin;
         } else {
             targetY = (player.y > 0 ? -5.8 : 5.8)
-                    + (rng.nextDouble() - 0.5) * difficulty.errorMargin;
+                    + (rng.nextDouble() - 0.5) * errorMargin;
         }
         double clampedY = Math.max(-8.6, Math.min(8.6, targetY));
 
@@ -773,7 +825,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     void prepareOpponentReturn() {
-        opponentMissesCurrentShot = rng.nextDouble() < difficulty.missChance;
+        double missChance = Math.max(0.0, difficulty.missChance - difficultyTier * 0.012);
+        opponentMissesCurrentShot = rng.nextDouble() < missChance;
         opponentMissAnnounced = false;
     }
 
@@ -933,7 +986,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         double dx = opponent.aiTargetX - opponent.x, dy = opponent.aiTargetY - opponent.y;
         double dist = Math.hypot(dx, dy);
         if (dist > 0.25) {
-            double moveSpd = Math.min(diff.speed, dist / Math.max(0.05, diff.reaction));
+            double challenge = 1.0 + difficultyTier * 0.07;
+            double moveSpd = Math.min(
+                    diff.speed * challenge, dist / Math.max(0.05, diff.reaction / challenge));
             opponent.x += (dx / dist) * moveSpd * dt;
             opponent.y += (dy / dist) * moveSpd * dt;
             opponent.walkCycle += dt * 12;
@@ -956,8 +1011,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                     && bDist <= diff.hitReach + 1.0) {
                 addCallout("OPP MISSED!", opponent.x, opponent.y, 3.2, "#facc15");
                 opponentMissAnnounced = true;
-            } else if (canAttemptShot && !opponentMissesCurrentShot && bDist <= diff.hitReach) {
-                boolean trySmash = ball.z >= 3.4 && rng.nextDouble() < diff.smashChance;
+            } else if (canAttemptShot && !opponentMissesCurrentShot
+                    && bDist <= diff.hitReach * (1.0 + difficultyTier * 0.035)) {
+                double smashChance = Math.min(0.92, diff.smashChance + difficultyTier * 0.025);
+                boolean trySmash = ball.z >= 3.4 && rng.nextDouble() < smashChance;
                 hitBallFromOpponent(trySmash);
             }
         }
@@ -1641,21 +1698,47 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         }
     }
 
-    boolean handleMouseMoved(int x, int y) {
+    int handleMouseMoved(int x, int y) {
+        return buttonAt(x, y);
+    }
+
+    int buttonAt(int x, int y) {
         Point2D point = toVirtual(new Point(x, y));
         if (matchEditorActive) {
-            return true;
+            return -1;
         }
         if (mode == Mode.PLAYING) {
-            return hudMenu.contains(point) || hudHit.contains(point) || hudSmash.contains(point);
+            if (hudMenu.contains(point)) return 0;
+            if (hudHit.contains(point)) return 1;
+            if (hudSmash.contains(point)) return 2;
+            return -1;
         }
-        if (mode == Mode.PAUSED) {
+        if (modalVisible && mode == Mode.PAUSED) {
             layoutPauseMenu();
-            if (showPauseRules) return pauseRulesBack.contains(point);
-            return pauseResume.contains(point) || pauseRestart.contains(point)
-                    || pauseRules.contains(point) || pauseSound.contains(point) || pauseExit.contains(point);
+            if (showPauseRules) return pauseRulesBack.contains(point) ? 10 : -1;
+            if (pauseResume.contains(point)) return 11;
+            if (pauseRestart.contains(point)) return 12;
+            if (pauseRules.contains(point)) return 13;
+            if (pauseSound.contains(point)) return 14;
+            if (pauseExit.contains(point)) return 15;
+            return -1;
         }
-        return false;
+        if (modalVisible) {
+            layoutMenu();
+            if (mode == Mode.GAMEOVER) {
+                if (btnHome.contains(point)) return 20;
+                if (btnPlay.contains(point)) return 21;
+                return -1;
+            }
+            for (int i = 0; i < diffBtns.length; i++) {
+                if (diffBtns[i].contains(point)) return 30 + i;
+            }
+            if (btnPlay.contains(point)) return 33;
+            if (btnRestart.contains(point)) return 34;
+            if (btnRules.contains(point)) return 35;
+            if (btnSound.contains(point)) return 36;
+        }
+        return -1;
     }
     @Override public void mouseReleased(MouseEvent e) { handleMouseReleased(); }
     @Override public void mouseClicked(MouseEvent e) { }
@@ -2532,7 +2615,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             if (mode == Mode.PAUSED) retroBtn(btnRestart, "RESTART MATCH", "#1e3a8a", "#eab308", Color.WHITE);
             retroBtn(btnRules, showRules ? "HIDE RULES" : "OFFICIAL PICKLEBALL RULES",
                     "#1e3a8a", "#eab308", Color.WHITE);
-            retroBtn(btnSound, "SOUND: " + (sfx.enabled ? "ON" : "OFF"), "#1e3a8a", "#eab308", Color.WHITE);
+            retroBtn(btnSound, "SOUND FX: " + (sfx.enabled ? "ON" : "OFF"), "#1e3a8a", "#eab308", Color.WHITE);
         }
 
         if (showRules && !gameOver) drawRulesGrid();
@@ -2621,7 +2704,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         drawPauseButton(pauseResume, "RESUME");
         drawPauseButton(pauseRestart, "RESTART");
         drawPauseButton(pauseRules, "RULES");
-        drawPauseButton(pauseSound, "MUSIC: " + (sfx.enabled ? "ON" : "OFF"));
+        drawPauseButton(pauseSound, "SOUND FX: " + (sfx.enabled ? "ON" : "OFF"));
         drawPauseButton(pauseExit, "EXIT MATCH");
         PickleBallHomeScreen.PixelFont.drawCentered(
                 g, "ESC: RESUME", (int) centerX, (int) (pausePanel.y + pausePanel.height - 28), 2, 1,

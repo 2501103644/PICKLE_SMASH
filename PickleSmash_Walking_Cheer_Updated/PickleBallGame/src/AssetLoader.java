@@ -76,7 +76,7 @@ public final class AssetLoader {
         return candidate.isFile() ? candidate : null;
     }
 
-    private static File resolveAssetsDirectory() {
+    private static synchronized File resolveAssetsDirectory() {
         if (searchedAssetsDir) {
             return cachedAssetsDir;
         }
