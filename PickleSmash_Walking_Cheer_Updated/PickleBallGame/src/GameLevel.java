@@ -7,21 +7,21 @@ enum GameLevel {
     BARANGAY(
             "BARANGAY LEVEL", "barangay_court", 100, 200,
             List.of(
-                    new Opponent(1, "BARANGAY ROOKIE", "EXPERT"),
-                    new Opponent(2, "BARANGAY CHAMPION", "MASTER"),
-                    new Opponent(3, "BARANGAY LEGEND", "GRANDMASTER"))),
+                    new Opponent(1, "DEX", "BEGINNER"),
+                    new Opponent(2, "LEXIE", "EASY"),
+                    new Opponent(3, "MANNY", "FRIENDLY"))),
     CITY(
             "CITY LEVEL", "city_level_court", 150, 300,
             List.of(
-                    new Opponent(1, "CITY CHALLENGER", "MASTER"),
-                    new Opponent(2, "CITY CHAMPION", "GRANDMASTER"),
-                    new Opponent(3, "CITY ELITE", "ELITE"))),
+                    new Opponent(1, "VLAD", "MEDIUM"),
+                    new Opponent(2, "JULYSA", "HARD"),
+                    new Opponent(3, "JAI", "MASTER"))),
     PROVINCIAL(
             "PROVINCIAL LEVEL", "provincial_level_court", 250, 500,
             List.of(
-                    new Opponent(1, "PROVINCIAL CHALLENGER", "GRANDMASTER"),
-                    new Opponent(2, "PROVINCIAL CHAMPION", "ELITE"),
-                    new Opponent(3, "PROVINCIAL LEGEND", "LEGEND")));
+                    new Opponent(1, "STEVE", "GRANDMASTER"),
+                    new Opponent(2, "JAMY", "ELITE"),
+                    new Opponent(3, "WILLIAM", "LEGEND")));
 
     private final String displayName;
     private final String courtAsset;

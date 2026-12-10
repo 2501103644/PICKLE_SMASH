@@ -1229,7 +1229,7 @@ public class PickleSmashCityMap extends JPanel
                 : 0;
         BufferedImage sprite = frames[frame];
         int spriteHeight = playerSpriteHeight;
-        int spriteWidth = playerSpriteWidth > 0
+        int spriteWidth = !femalePlayerSelected && playerSpriteWidth > 0
                 ? playerSpriteWidth
                 : Math.max(1, (int) Math.round(
                         spriteHeight * (double) sprite.getWidth() / sprite.getHeight()));

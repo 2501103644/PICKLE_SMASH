@@ -888,6 +888,7 @@ final class TrainingCourt {
         } else if (rallyState == RallyState.OPEN_RALLY
                 && ballTarget == BallTarget.OPPONENT
                 && bouncesSinceServe >= 2
+                && PickleSmash.hasBallBouncedOnCurrentSide(bouncesOnCurrentSide)
                 && isOpponentWithinBallContact(height)) {
             returnOpponentBall(width, height);
         }

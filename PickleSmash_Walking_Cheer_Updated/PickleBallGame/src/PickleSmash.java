@@ -21,6 +21,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
     private static final ButtonSound VICTORY_SOUND = new ButtonSound("audio/victory_sound.wav");
     private static final ButtonSound LOSS_SOUND = new ButtonSound("audio/game_over.wav");
+    private static final ButtonSound PADDLE_CONTACT_SOUND = new ButtonSound("audio/realistic_dink.wav");
 
     // ======================================================================
     // 0. CONSTANTS
@@ -58,7 +59,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     }
 
     // ======================================================================
-    // 1. AUDIO (synthesized retro sounds via javax.sound.sampled)
+    // 1. AUDIO (gameplay sound effects and synthesized retro sounds)
     // ======================================================================
     static class Audio {
         volatile boolean enabled = true;
@@ -105,13 +106,16 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 } catch (Exception ignored) { /* no audio device: stay silent */ }
             });
         }
-        void setVolume(int volume) { this.volume = Math.max(0, Math.min(100, volume)); }
+        void setVolume(int volume) {
+            this.volume = Math.max(0, Math.min(100, volume));
+            PADDLE_CONTACT_SOUND.setVolume(this.volume);
+        }
         void tone(double f, String type, double dur, double vol) { tone(f, type, dur, vol, -1); }
         void later(int ms, Runnable r) { sched.schedule(r, ms, TimeUnit.MILLISECONDS); }
 
-        void paddleHit(boolean smash) {
-            if (smash) { tone(320, "sawtooth", 0.18, 0.25, 75); tone(180, "square", 0.14, 0.2, 55); }
-            else tone(460, "triangle", 0.09, 0.22, 210);
+        void paddleContact() {
+            if (!enabled || volume == 0) return;
+            PADDLE_CONTACT_SOUND.play();
         }
         void bounce() { tone(260, "sine", 0.07, 0.16, 130); }
         void netHit() { tone(130, "sawtooth", 0.16, 0.2, 65); }
@@ -688,6 +692,10 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         return dx <= 5.4 && dy <= 4.2 && ball.z <= 7.2;
     }
 
+    static boolean hasBallBouncedOnCurrentSide(int bouncesOnSide) {
+        return bouncesOnSide > 0;
+    }
+
     boolean kUp() { return keys.contains(KeyEvent.VK_UP) || keys.contains(KeyEvent.VK_W); }
     boolean kDown() { return keys.contains(KeyEvent.VK_DOWN) || keys.contains(KeyEvent.VK_S); }
     boolean kLeft() { return keys.contains(KeyEvent.VK_LEFT) || keys.contains(KeyEvent.VK_A); }
@@ -766,7 +774,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         ball.active = true; ball.isSmash = false; ball.trail.clear();
 
         String side = getServiceCourtSide(who);
-        sfx.paddleHit(false);
+        sfx.paddleContact();
 
         if (who.equals("YOU")) {
             ball.x = player.x + 0.9; ball.y = player.y; ball.z = 2.1;
@@ -801,7 +809,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         boolean canSmash = requestedSmash && ball.z >= 2.1;
         ball.isSmash = canSmash;
-        sfx.paddleHit(canSmash);
+        sfx.paddleContact();
 
         double aimY = 0;
         if (kUp()) aimY -= 6.2;
@@ -837,7 +845,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         boolean canSmash = smash && ball.z >= 3.2;
         ball.isSmash = canSmash;
-        sfx.paddleHit(canSmash);
+        sfx.paddleContact();
 
         double targetY;
         double errorMargin = difficulty.errorMargin / (1.0 + difficultyTier * 0.12);
@@ -1038,7 +1046,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         if (ball.active && ball.x > 0.5 && "YOU".equals(lastHitBy)) {
             double bDist = Math.hypot(ball.x - opponent.x, ball.y - opponent.y);
-            boolean mustBounceFirst = shotCount == 1 && bouncesOnSide == 0;
+            boolean mustBounceFirst = !hasBallBouncedOnCurrentSide(bouncesOnSide);
             boolean kitchenBlocked = bouncesOnSide == 0 && opponent.inKitchen;
             boolean canAttemptShot = !mustBounceFirst && !kitchenBlocked
                     && opponentServeBounceDelay <= 0
