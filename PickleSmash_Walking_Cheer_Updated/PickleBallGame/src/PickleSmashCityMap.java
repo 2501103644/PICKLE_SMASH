@@ -36,7 +36,8 @@ public class PickleSmashCityMap extends JPanel
         TOWN_MAP,
         TRAINING_COURT,
         LEVEL_SELECT,
-        REWARD
+        REWARD,
+        SHOP
     }
 
     private static final Logger LOGGER = Logger.getLogger(PickleSmashCityMap.class.getName());
@@ -88,6 +89,7 @@ public class PickleSmashCityMap extends JPanel
     private final Rectangle dialogueSkipButtonBounds = new Rectangle();
     private final Rectangle levelSelectionCloseButtonBounds = new Rectangle();
     private final Rectangle levelSelectionPlayButtonBounds = new Rectangle();
+    private final Rectangle interactionButtonBounds = new Rectangle();
     private final Rectangle[] opponentSelectionCardBounds = {
             new Rectangle(), new Rectangle(), new Rectangle()
     };
@@ -125,6 +127,7 @@ public class PickleSmashCityMap extends JPanel
     private String playerProfileName = "PADDLE PRO";
     private final PlayerProgress playerProgress;
     private final ProgressSaveManager progressSaveManager;
+    private final PlayerData playerData;
     private String progressStatusMessage = "";
 
     // Input flags
@@ -273,6 +276,7 @@ public class PickleSmashCityMap extends JPanel
             progressStatusMessage = "PROGRESS SAVE COULD NOT BE LOADED.";
         }
         playerProgress = loadedProgress;
+        playerData = new PlayerData(playerProgress, progressSaveManager);
         npcTypingSound.setVolume(75);
         setPreferredSize(new Dimension(WINDOW_WIDTH, WINDOW_HEIGHT));
         setBackground(new Color(12, 20, 36));
@@ -281,6 +285,7 @@ public class PickleSmashCityMap extends JPanel
         mapAssets = new MapAssetRegistry();
         loadLevelSelectionAssets();
         loadPlayerSprites();
+        applyEquippedCharacter();
         buildWorldData();
         respawnAtTrainingBuilding();
         bakeStaticHDWorldLayer();
@@ -802,7 +807,18 @@ public class PickleSmashCityMap extends JPanel
 
     private void refreshPlayerAnimationSprites() {
         if (femalePlayerSelected) {
-            playerAnimationSprites = baseFemalePlayerAnimationSprites;
+            playerAnimationSprites = new BufferedImage[baseFemalePlayerAnimationSprites.length][][];
+            for (int animation = 0; animation < baseFemalePlayerAnimationSprites.length; animation++) {
+                playerAnimationSprites[animation] = new BufferedImage[baseFemalePlayerAnimationSprites[animation].length][];
+                for (int direction = 0; direction < baseFemalePlayerAnimationSprites[animation].length; direction++) {
+                    playerAnimationSprites[animation][direction] = new BufferedImage[baseFemalePlayerAnimationSprites[animation][direction].length];
+                    for (int frame = 0; frame < baseFemalePlayerAnimationSprites[animation][direction].length; frame++) {
+                        playerAnimationSprites[animation][direction][frame] = AssetLoader.tintRedJersey(
+                                baseFemalePlayerAnimationSprites[animation][direction][frame],
+                                playerJerseyColor);
+                    }
+                }
+            }
             return;
         }
 
@@ -1409,6 +1425,37 @@ public class PickleSmashCityMap extends JPanel
         requestFocusInWindow();
     }
 
+    private void openShop() {
+        if (nearbyLandmark == null || !isStoreLandmark(nearbyLandmark)) {
+            return;
+        }
+        java.awt.Window window = SwingUtilities.getWindowAncestor(this);
+        if (!(window instanceof JFrame frame)) {
+            progressStatusMessage = "SHOP WINDOW COULD NOT BE OPENED.";
+            return;
+        }
+        clearMovementInput();
+        closeDialogue();
+        nearbyLandmark = null;
+        currentScene = Scene.SHOP;
+        ShopInterface.open(frame, playerData, this::leaveShop, this::applyEquippedCharacter);
+    }
+
+    private void leaveShop() {
+        interactionButtonBounds.setBounds(0, 0, 0, 0);
+        currentScene = Scene.TOWN_MAP;
+        clearMovementInput();
+        requestFocusInWindow();
+    }
+
+    private void applyEquippedCharacter() {
+        setPlayerJerseyColor(ShopCharacter.byId(playerData.getEquipped()).getJerseyColor());
+    }
+
+    private static boolean isStoreLandmark(Landmark landmark) {
+        return landmark != null && "SARI-SARI SHOP".equals(landmark.title);
+    }
+
     private void returnToHome() {
         if (exitAction != null) {
             exitAction.run();
@@ -1550,6 +1597,9 @@ public class PickleSmashCityMap extends JPanel
     private void update(double dt) {
         if (currentScene == Scene.TRAINING_COURT) {
             trainingCourt.update(dt, getWidth(), getHeight());
+            return;
+        }
+        if (currentScene == Scene.SHOP) {
             return;
         }
         animTime += dt;
@@ -2027,10 +2077,17 @@ public class PickleSmashCityMap extends JPanel
             if (nearbyLandmark != null && activeDialogue == null) {
                 String prompt = nearbyLandmark.npc
                         ? "E TALK TO " + nearbyLandmark.title
-                        : "E INSPECT " + nearbyLandmark.title;
+                        : isStoreLandmark(nearbyLandmark)
+                                ? "E / CLICK OPEN CHARACTER SHOP"
+                                : "E INSPECT " + nearbyLandmark.title;
                 int promptScale = vw >= 700 ? 2 : 1;
                 int pw = PickleBallHomeScreen.PixelFont.getWidth(prompt, promptScale, 1) + 32;
-                drawPixelButton(g, (vw - pw) / 2, vh - 90, pw, 36, prompt, true, promptScale);
+                interactionButtonBounds.setBounds((vw - pw) / 2, vh - 90, pw, 36);
+                drawPixelButton(g, interactionButtonBounds.x, interactionButtonBounds.y,
+                        interactionButtonBounds.width, interactionButtonBounds.height,
+                        prompt, true, promptScale);
+            } else {
+                interactionButtonBounds.setBounds(0, 0, 0, 0);
             }
         }
 
@@ -3373,6 +3430,8 @@ public class PickleSmashCityMap extends JPanel
                 } else {
                     advanceDialogue();
                 }
+            } else if (isStoreLandmark(nearbyLandmark)) {
+                openShop();
             } else if (nearbyLandmark != null) {
                 openDialogue(nearbyLandmark);
             }
@@ -3385,6 +3444,8 @@ public class PickleSmashCityMap extends JPanel
                 } else {
                     advanceDialogue();
                 }
+            } else if (isStoreLandmark(nearbyLandmark)) {
+                openShop();
             } else if (nearbyLandmark != null) {
                 openDialogue(nearbyLandmark);
             }
@@ -3512,6 +3573,12 @@ public class PickleSmashCityMap extends JPanel
             returnToHome();
             return;
         }
+        if (SwingUtilities.isLeftMouseButton(e)
+                && interactionButtonBounds.contains(e.getPoint())
+                && isStoreLandmark(nearbyLandmark)) {
+            openShop();
+            return;
+        }
         if (SwingUtilities.isRightMouseButton(e) || fullMapOverview) {
             isDraggingCam = true;
             lastMouseX = e.getX();
@@ -3637,6 +3704,10 @@ public class PickleSmashCityMap extends JPanel
             if (dialogueSkipButtonBounds.contains(point)) {
                 return "dialogue-skip";
             }
+        }
+        if (interactionButtonBounds.contains(point)
+                && isStoreLandmark(nearbyLandmark)) {
+            return "store-open";
         }
         return backButtonBounds.contains(point) ? "map-back" : null;
     }

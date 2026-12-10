@@ -109,6 +109,7 @@ public final class AssetLoader {
         // Prefer assets in the working directory or its nested project folders.
         String[] relativeCandidates = {
             "assets",
+            "PickleSmash_Walking_Cheer_Updated/PickleBallGame/assets",
             "PickleBallGame/assets",
             "PickleBallGame/PickleBallGame/assets"
         };

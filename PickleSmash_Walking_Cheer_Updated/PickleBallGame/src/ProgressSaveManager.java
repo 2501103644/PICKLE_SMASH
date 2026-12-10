@@ -50,9 +50,13 @@ final class ProgressSaveManager {
         }
 
         Properties properties = new Properties();
-        properties.setProperty("version", "1");
+        properties.setProperty("version", "2");
         properties.setProperty("coins", Long.toString(progress.getCoins()));
         properties.setProperty("experience", Long.toString(progress.getTotalExperience()));
+        properties.setProperty("equippedCharacter", progress.getEquippedCharacter());
+        for (String characterId : progress.getOwnedCharacters()) {
+            properties.setProperty("ownedCharacter." + characterId, "true");
+        }
         for (GameLevel level : GameLevel.values()) {
             for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 properties.setProperty(
@@ -84,12 +88,27 @@ final class ProgressSaveManager {
     }
 
     private static PlayerProgress fromProperties(Properties properties) {
-        if (!"1".equals(properties.getProperty("version"))) {
+        String version = properties.getProperty("version");
+        if (!"1".equals(version) && !"2".equals(version)) {
             throw new IllegalArgumentException("Unsupported player progress save version.");
         }
         PlayerProgress progress = new PlayerProgress();
         progress.setCoins(parseNonNegativeLong(properties, "coins"));
         progress.setTotalExperience(parseNonNegativeLong(properties, "experience"));
+        if ("2".equals(version)) {
+            for (String characterId : ShopCharacter.ids()) {
+                if ("true".equals(properties.getProperty("ownedCharacter." + characterId))) {
+                    progress.setOwnedCharacter(characterId, true);
+                }
+            }
+            String equippedCharacter = properties.getProperty("equippedCharacter");
+            if (equippedCharacter == null
+                    || !progress.ownsCharacter(equippedCharacter)
+                    || !ShopCharacter.isKnownId(equippedCharacter)) {
+                throw new IllegalArgumentException("Invalid equipped character.");
+            }
+            progress.setEquippedCharacter(equippedCharacter);
+        }
         for (GameLevel level : GameLevel.values()) {
             for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 String key = opponentKey(level, opponent);

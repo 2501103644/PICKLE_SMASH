@@ -1,5 +1,7 @@
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 final class PlayerProgress {
     private static final long[] LEVEL_THRESHOLDS = {
@@ -10,6 +12,8 @@ final class PlayerProgress {
             new EnumMap<>(GameLevel.class);
     private long coins;
     private long totalExperience;
+    private final Set<String> ownedCharacters = new HashSet<>(Set.of("rookie", "sally"));
+    private String equippedCharacter = "rookie";
 
     PlayerProgress() {
         for (GameLevel level : GameLevel.values()) {
@@ -23,6 +27,36 @@ final class PlayerProgress {
 
     long getTotalExperience() {
         return totalExperience;
+    }
+
+    boolean ownsCharacter(String characterId) {
+        return ownedCharacters.contains(characterId);
+    }
+
+    String getEquippedCharacter() {
+        return equippedCharacter;
+    }
+
+    boolean purchaseCharacter(String characterId, int price) {
+        if (characterId == null || characterId.isBlank() || price < 0
+                || ownsCharacter(characterId) || coins < price) {
+            return false;
+        }
+        coins -= price;
+        ownedCharacters.add(characterId);
+        return true;
+    }
+
+    boolean equipCharacter(String characterId) {
+        if (!ownsCharacter(characterId)) {
+            return false;
+        }
+        equippedCharacter = characterId;
+        return true;
+    }
+
+    Set<String> getOwnedCharacters() {
+        return Set.copyOf(ownedCharacters);
     }
 
     int getPlayerLevel() {
@@ -168,6 +202,27 @@ final class PlayerProgress {
             throw new IllegalArgumentException("Experience cannot be negative.");
         }
         this.totalExperience = totalExperience;
+    }
+
+    void setOwnedCharacter(String characterId, boolean owned) {
+        if (characterId == null || characterId.isBlank()) {
+            throw new IllegalArgumentException("A character ID is required.");
+        }
+        if (owned) {
+            ownedCharacters.add(characterId);
+        } else {
+            ownedCharacters.remove(characterId);
+        }
+        if (!ownsCharacter(equippedCharacter)) {
+            equippedCharacter = "rookie";
+        }
+    }
+
+    void setEquippedCharacter(String characterId) {
+        if (!ownsCharacter(characterId)) {
+            throw new IllegalArgumentException("The equipped character must be owned.");
+        }
+        equippedCharacter = characterId;
     }
 
     void setOpponentDefeated(GameLevel level, int opponentIndex, boolean defeated) {

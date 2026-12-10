@@ -11,6 +11,8 @@ public final class ProgressionSystemTest {
         verifiesOrderedProgressAndFirstVictoryRewards();
         verifiesSaveLoadAndCorruptSaveRecovery();
         verifiesLegacyTrainingSaveLoadsUnderSingleOpponentRule();
+        verifiesCharacterInventorySaveAndPurchaseRules();
+        verifiesShopCharacterArtworkCatalog();
         System.out.println("ProgressionSystemTest passed.");
     }
 
@@ -190,6 +192,7 @@ public final class ProgressionSystemTest {
                             .append('.').append(opponent)
                             .append('=').append(defeated).append('\n');
                 }
+
             }
             Files.writeString(saveFile, legacySave.toString());
 
@@ -201,6 +204,46 @@ public final class ProgressionSystemTest {
         } finally {
             Files.deleteIfExists(saveFile);
             Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void verifiesCharacterInventorySaveAndPurchaseRules() throws IOException {
+        Path directory = Files.createTempDirectory("pickle-smash-character-test");
+        Path saveFile = directory.resolve("progress.properties");
+        try {
+            ProgressSaveManager saveManager = new ProgressSaveManager(saveFile);
+            PlayerProgress progress = new PlayerProgress();
+            progress.setCoins(500);
+            require(progress.ownsCharacter("rookie"), "The rookie character should be owned.");
+            require(progress.ownsCharacter("sally"), "Sally should start owned.");
+            require(progress.equipCharacter("sally"),
+                    "A purchased character should be equippable.");
+            require("sally".equals(progress.getEquippedCharacter()),
+                    "Equipping should update the active character.");
+            saveManager.save(progress);
+
+            PlayerProgress loaded = saveManager.load();
+            require(loaded.getCoins() == 500 && loaded.ownsCharacter("sally"),
+                    "Character purchases should persist.");
+            require("sally".equals(loaded.getEquippedCharacter()),
+                    "The equipped character should persist.");
+            require(!loaded.purchaseCharacter("ninja", 600),
+                    "A character should not be purchased without enough coins.");
+        } finally {
+            Files.deleteIfExists(saveFile);
+            Files.deleteIfExists(directory);
+        }
+
+    }
+
+    private static void verifiesShopCharacterArtworkCatalog() {
+        require(ShopCharacter.ALL.length == 11,
+                "The shop should display all eleven supplied character sprites.");
+        require(ShopCharacter.ids().size() == ShopCharacter.ALL.length,
+                "Every shop character should have a unique persistent ID.");
+        for (ShopCharacter character : ShopCharacter.ALL) {
+            require(ShopCharacter.byId(character.id) == character,
+                    "Every catalog entry should resolve by its saved character ID.");
         }
     }
 
