@@ -402,6 +402,10 @@ final class TrainingCourt {
         }
     }
 
+    void setPlayerDisplayName(String playerDisplayName) {
+        replacementMatch.setPlayerDisplayName(playerDisplayName);
+    }
+
     void setMatchScore(int you, int opponent) {
         if (replacementMatch != null) {
             replacementMatch.setMatchScore(you, opponent);

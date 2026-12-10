@@ -188,6 +188,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     Difficulty difficulty = Difficulty.CASUAL;
     int scoreYou = 0, scoreOpp = 0;
     String server = "YOU";
+    private String playerDisplayName = "YOU";
     Phase phase = Phase.SERVE_WAIT;
     double phaseTimer = 0;
     int shotCount = 0, bouncesOnSide = 0;
@@ -404,6 +405,27 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         this.opponentIndex = opponentIndex;
         updateOpponentDifficulty();
         repaint();
+    }
+
+    void setPlayerDisplayName(String playerDisplayName) {
+        if (playerDisplayName == null || playerDisplayName.trim().isEmpty()) {
+            throw new IllegalArgumentException("The player display name cannot be empty.");
+        }
+        this.playerDisplayName = playerDisplayName.trim();
+    }
+
+    private String getDisplayNameForSide(String side) {
+        if ("YOU".equals(side)) {
+            return playerDisplayName;
+        }
+        int displayedOpponentIndex = Math.max(1, Math.min(
+                opponentIndex, gameLevel.getOpponentCount()));
+        return gameLevel.getOpponent(displayedOpponentIndex).getName();
+    }
+
+    private String getScoreText(String prefix) {
+        return prefix + getDisplayNameForSide("YOU") + " " + scoreYou
+                + " - " + scoreOpp + " " + getDisplayNameForSide("OPP");
     }
 
     private void updateOpponentDifficulty() {
@@ -2521,24 +2543,51 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     // 12. HUD
     // ======================================================================
     void drawHUD() {
-        // Scoreboard
-        pixelBox(14, 12, 330, 142);
-        fr("#38bdf8", 14, 12, 6, 142);
-        drawHudText("PICKLE SMASH", 2, c("#facc15"), 30, 38, 0, true);
-        drawHudText("SINGLES / FIRST TO 11 - WIN BY 2", 1, c("#94a3b8"), 30, 56, 0, false);
-        drawHudText("YOU " + scoreYou + " - " + scoreOpp + " OPP", 2, Color.WHITE, 30, 84, 0, true);
-        String srvSide = getServiceCourtSide(server);
-        int srvScore = server.equals("YOU") ? scoreYou : scoreOpp;
-        drawHudText("SERVER: " + server + " / " + srvSide + " / "
-                + (srvScore % 2 == 0 ? "EVEN" : "ODD"), 1, c("#60a5fa"), 30, 106, 0, false);
-        drawHudText("BOUNCES: " + bouncesOnSide, 1, c("#cbd5e1"), 30, 124, 0, false);
-        drawHudText(statusText, 1, c("#fde047"), 30, 142, 0, false);
+        int panelWidth = 620;
+        int panelHeight = 200;
+        int panelX = (VW - panelWidth) / 2;
+        int panelY = 12;
+        drawScoreboardFrame(panelX, panelY, panelWidth, panelHeight);
 
-        // Center banner
-        double bw = PickleBallHomeScreen.PixelFont.getWidth(bannerText, 2, 1) + 50;
-        pixelBox(640 - bw / 2, 12, bw, 36);
-        fr("#38bdf8", 640 - bw / 2 + 14, 26, 10, 10);
-        drawHudText(bannerText, 2, Color.WHITE, 640, 35, 1, true);
+        drawHudText("PICKLE SMASH", 2, c("#facc15"), panelX + 20, panelY + 31, 0, true);
+        String rulesLabel = "SINGLES / TO 11 / WIN BY 2";
+        int rulesWidth = PickleBallHomeScreen.PixelFont.getWidth(rulesLabel, 1, 1) + 18;
+        int rulesX = panelX + panelWidth - rulesWidth - 16;
+        fr("#17233d", rulesX, panelY + 12, rulesWidth, 21);
+        drawHudText(rulesLabel, 1, c("#bfdbfe"), rulesX + rulesWidth / 2,
+                panelY + 26, 1, false);
+
+        int cardY = panelY + 38;
+        int cardWidth = 260;
+        int cardHeight = 104;
+        int playerCardX = panelX + 14;
+        int opponentCardX = panelX + panelWidth - cardWidth - 16;
+        String playerStatus = "YOU".equals(server)
+                ? getServiceCourtSide("YOU") + " / " + (scoreYou % 2 == 0 ? "EVEN" : "ODD")
+                : "RECEIVING";
+        String opponentStatus = "OPP".equals(server)
+                ? getServiceCourtSide("OPP") + " / " + (scoreOpp % 2 == 0 ? "EVEN" : "ODD")
+                : "RECEIVING";
+        drawScoreCard(playerCardX, cardY, cardWidth, cardHeight,
+                playerDisplayName, scoreYou, c("#60a5fa"), playerStatus,
+                "YOU".equals(server));
+        drawScoreCard(opponentCardX, cardY, cardWidth, cardHeight,
+                getDisplayNameForSide("OPP"), scoreOpp, c("#fb7185"), opponentStatus,
+                "OPP".equals(server));
+
+        drawHudText("VS", 2, c("#94a3b8"), panelX + panelWidth / 2,
+                cardY + 50, 1, true);
+
+        int statusY = panelY + panelHeight - 32;
+        fr("#3b2e14", panelX + 8, statusY, panelWidth - 16, 24);
+        fr("#a16207", panelX + 8, statusY, panelWidth - 16, 2);
+        drawHudText("BOUNCES: " + bouncesOnSide, 1, c("#cbd5e1"),
+                panelX + 16, statusY + 17, 0, false);
+        int statusScale = PickleBallHomeScreen.PixelFont.getWidth(statusText, 2, 1)
+                <= panelWidth - 180 ? 2 : 1;
+        drawHudText(statusText, statusScale, c("#facc15"),
+                panelX + panelWidth / 2, statusY + 17, 1, true);
+
         // Top-right menu button
         pixelBox(hudMenu.x, hudMenu.y, hudMenu.width, hudMenu.height);
         drawHudText("MENU", 2, c("#facc15"), (int) hudMenu.getCenterX(), (int) hudMenu.y + 24, 1, false);
@@ -2558,6 +2607,57 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             g.draw(new Rectangle2D.Double(x + cw / 2 - kw / 2, by + 25, kw, 22));
             drawHudText(cells[i][1], 2, c("#fde047"), (int) (x + cw / 2), (int) by + 41, 1, false);
         }
+    }
+
+    private void drawScoreboardFrame(int x, int y, int width, int height) {
+        g.setColor(Color.BLACK);
+        g.fill(path(x + 12, y + 7, x + width - 12, y + 7,
+                x + width, y + 19, x + width, y + height - 7,
+                x + width - 12, y + height + 5, x + 12, y + height + 5,
+                x, y + height - 7, x, y + 19));
+        g.setColor(c("#eab308"));
+        g.fill(path(x + 12, y, x + width - 12, y,
+                x + width, y + 12, x + width, y + height - 12,
+                x + width - 12, y + height, x + 12, y + height,
+                x, y + height - 12, x, y + 12));
+        g.setColor(c("#0d1526"));
+        g.fill(path(x + 12, y + 6, x + width - 12, y + 6,
+                x + width - 6, y + 12, x + width - 6, y + height - 12,
+                x + width - 12, y + height - 6, x + 12, y + height - 6,
+                x + 6, y + height - 12, x + 6, y + 12));
+    }
+
+    private void drawScoreCard(
+            int x, int y, int width, int height, String name, int score,
+            Color accent, String sideStatus, boolean serving) {
+        fr("#111c32", x, y, width, height);
+        g.setColor(accent);
+        g.setStroke(new BasicStroke(2f));
+        g.drawRect(x + 1, y + 1, width - 2, height - 2);
+
+        String visibleName = fitScoreName(name, width - 54, 2);
+        drawHudText(visibleName, 2, accent, x + 14, y + 26, 0, false);
+        if (serving) {
+            fr("#a3e635", x + width - 30, y + 10, 14, 14);
+            fr("#172554", x + width - 26, y + 14, 6, 6);
+        }
+
+        drawHudText(Integer.toString(score), 4, Color.WHITE, x + 16, y + 70, 0, true);
+        int badgeWidth = PickleBallHomeScreen.PixelFont.getWidth(sideStatus, 1, 1) + 14;
+        fr("#1e293b", x + 12, y + height - 26, badgeWidth, 18);
+        drawHudText(sideStatus, 1, c("#bfdbfe"), x + 19, y + height - 13, 0, false);
+    }
+
+    private String fitScoreName(String name, int maxWidth, int scale) {
+        if (PickleBallHomeScreen.PixelFont.getWidth(name, scale, 1) <= maxWidth) {
+            return name;
+        }
+        String shortened = name;
+        while (!shortened.isEmpty()
+                && PickleBallHomeScreen.PixelFont.getWidth(shortened + "...", scale, 1) > maxWidth) {
+            shortened = shortened.substring(0, shortened.length() - 1);
+        }
+        return shortened + "...";
     }
 
     void drawHudText(String value, int scale, Color color, int x, int baselineY, int align, boolean shadow) {
@@ -2588,8 +2688,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         String heading, sub;
         if (mode == Mode.MENU) { heading = "PICKLE SMASH"; sub = "BARANGAY COURT SINGLES CHAMPIONSHIP"; }
-        else if (mode == Mode.PAUSED) { heading = "MATCH PAUSED"; sub = "SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP"; }
-        else { heading = youWon ? "MATCH COMPLETE" : "DEFEAT"; sub = "FINAL SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP"; }
+        else if (mode == Mode.PAUSED) { heading = "MATCH PAUSED"; sub = getScoreText("SCORE: "); }
+        else { heading = youWon ? "MATCH COMPLETE" : "DEFEAT"; sub = getScoreText("FINAL SCORE: "); }
 
         double cx = panel.x + panel.width / 2;
         textShadow(heading, 28, c("#facc15"), cx, panel.y + 52, 1);
@@ -2633,7 +2733,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             PickleBallHomeScreen.PixelFont.drawCentered(
                     g, "MATCH COMPLETE", (int) centerX, (int) panel.y + 48, 4, 1, c("#facc15"));
             PickleBallHomeScreen.PixelFont.drawCentered(
-                    g, "FINAL SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP",
+                    g, getScoreText("FINAL SCORE: "),
                     (int) centerX, (int) panel.y + 91, 2, 1, c("#38bdf8"));
             PickleBallHomeScreen.PixelFont.drawCentered(
                     g, "CHAMPION!", (int) centerX, (int) panel.y + 119, 2, 1, c("#4ade80"));
@@ -2643,7 +2743,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             PickleBallHomeScreen.PixelFont.drawCentered(
                     g, "DEFEAT", (int) centerX, (int) panel.y + 56, 5, 1, c("#fb7185"));
             PickleBallHomeScreen.PixelFont.drawCentered(
-                    g, "FINAL SCORE: YOU " + scoreYou + " - " + scoreOpp + " OPP",
+                    g, getScoreText("FINAL SCORE: "),
                     (int) centerX, (int) panel.y + 108, 2, 1, c("#38bdf8"));
             PickleBallHomeScreen.PixelFont.drawCentered(
                     g, "KEEP TRAINING!", (int) centerX, (int) panel.y + 137, 2, 1, c("#cbd5e1"));

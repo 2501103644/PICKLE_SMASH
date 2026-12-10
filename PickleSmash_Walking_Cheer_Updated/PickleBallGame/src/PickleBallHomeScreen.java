@@ -1133,6 +1133,7 @@ public class PickleBallHomeScreen extends JFrame {
                     hoverSound, clickSound, mapBackgroundMusic, matchBackgroundMusic, soundFxVolume);
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
             cityMap.setPlayerProfileName(playerUsername);
+            cityMap.showStorylineIntro();
             cityMap.setExitAction(() -> {
                 cityMap.stop();
                 currentState = GameState.HOME;
