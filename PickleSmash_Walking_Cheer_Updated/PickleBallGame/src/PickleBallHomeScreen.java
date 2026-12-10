@@ -897,6 +897,12 @@ public class PickleBallHomeScreen extends JFrame {
         private final Timer gameLoop;
         private final List<PixelEntity> worldEntities = new ArrayList<>();
         private final CircularMenu<MenuAction> menu = new CircularMenu<>();
+<<<<<<< HEAD
+=======
+        private final CircularMenu<ShopCharacter> avatarMenu = new CircularMenu<>();
+        private final PlayerData playerData = PlayerData.get();
+        private final Runnable equippedCharacterListener = this::syncEquippedCharacter;
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
         private final Map<MenuAction, Runnable> actionDispatch = new HashMap<>();
         private final Map<MenuAction, Rectangle> buttonHitboxes = new HashMap<>();
         private final BackgroundMusic backgroundMusic;
@@ -972,6 +978,12 @@ public class PickleBallHomeScreen extends JFrame {
 
         private BufferedImage courtBackground;
         private BufferedImage[] loadingNpcFrames;
+<<<<<<< HEAD
+=======
+        private BufferedImage tintedPreview;
+        private ShopCharacter tintedPreviewCharacter;
+        private BufferedImage[] leftPreviewFrames;
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
         private CourtPlayer leftPlayer;
         private CourtPlayer rightPlayer;
         private RallyPickleball rallyBall;
@@ -982,6 +994,7 @@ public class PickleBallHomeScreen extends JFrame {
         private double usernameValidationErrorTimer;
         private boolean usernameContinueHovered;
         private Gender playerGender = Gender.MALE;
+        private String avatarStatusMessage = "";
         private Gender hoveredGender;
         private int hoveredSettingsOption = -1;
         private int soundFxVolume = 100;
@@ -1020,6 +1033,7 @@ public class PickleBallHomeScreen extends JFrame {
             initMenusAndDispatch();
             loadAssetsAndEntities();
             initInputListeners();
+            playerData.addListener(equippedCharacterListener);
             SwingUtilities.invokeLater(this::requestFocusInWindow);
 
             lastNanoTime = System.nanoTime();
@@ -1117,6 +1131,14 @@ public class PickleBallHomeScreen extends JFrame {
             for (MenuAction action : MenuAction.values()) {
                 menu.add(action);
             }
+<<<<<<< HEAD
+=======
+            for (ShopCharacter character : ShopCharacter.ALL) {
+                avatarMenu.add(character);
+            }
+            avatarMenu.select(ShopCharacter.findById(playerData.getEquipped()));
+
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
             // O(1) Command Dispatch Table
             actionDispatch.put(MenuAction.PLAY, () -> startMatch());
             actionDispatch.put(MenuAction.SETTINGS, () -> currentState = GameState.SETTINGS);
@@ -1150,6 +1172,44 @@ public class PickleBallHomeScreen extends JFrame {
             owner.playMapMusic();
             currentState = GameState.MAP;
             owner.showCityMap(cityMap);
+        }
+
+        private void moveAvatarSelection(int direction) {
+            List<ShopCharacter> characters = avatarMenu.toList();
+            if (characters.isEmpty()) {
+                return;
+            }
+            int currentIndex = characters.indexOf(avatarMenu.getCurrent());
+            for (int step = 1; step <= characters.size(); step++) {
+                int targetIndex = Math.floorMod(
+                        currentIndex + direction * step, characters.size());
+                ShopCharacter target = characters.get(targetIndex);
+                if (!playerData.owns(target.id)) {
+                    continue;
+                }
+                try {
+                    playerData.equip(target.id);
+                    avatarStatusMessage = "";
+                } catch (IllegalStateException ex) {
+                    avatarStatusMessage = "CHARACTER SELECTION COULD NOT BE SAVED.";
+                }
+                repaint();
+                return;
+            }
+        }
+
+        private void syncEquippedCharacter() {
+            ShopCharacter equipped = ShopCharacter.findById(playerData.getEquipped());
+            if (equipped == null) {
+                return;
+            }
+            avatarMenu.select(equipped);
+            tintedPreviewCharacter = null;
+            tintedPreview = null;
+            if (leftPlayer != null) {
+                leftPlayer.setJerseyColor(equipped.jerseyColor);
+            }
+            repaint();
         }
 
         private void continueFromUsername() {
@@ -1221,6 +1281,23 @@ public class PickleBallHomeScreen extends JFrame {
                         return;
                     }
 
+<<<<<<< HEAD
+=======
+                    if (currentState == GameState.AVATAR) {
+                        switch (code) {
+                            case KeyEvent.VK_LEFT, KeyEvent.VK_A -> {
+                                moveAvatarSelection(-1);
+                            }
+                            case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> {
+                                moveAvatarSelection(1);
+                            }
+                            case KeyEvent.VK_ESCAPE, KeyEvent.VK_ENTER, KeyEvent.VK_SPACE ->
+                                currentState = GameState.HOME;
+                        }
+                        return;
+                    }
+
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
                     if (currentState == GameState.CREDITS) {
                         switch (code) {
                             case KeyEvent.VK_ESCAPE, KeyEvent.VK_ENTER, KeyEvent.VK_SPACE ->
@@ -1411,6 +1488,19 @@ public class PickleBallHomeScreen extends JFrame {
                         return;
                     }
 
+<<<<<<< HEAD
+=======
+                    if (currentState == GameState.AVATAR) {
+                        clickSound.play();
+                        if (vy >= 138) {
+                            currentState = GameState.HOME;
+                        } else {
+                            moveAvatarSelection(1);
+                        }
+                        return;
+                    }
+
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
                     if (currentState == GameState.CREDITS) {
                         clickSound.play();
                         currentState = GameState.HOME;
@@ -2056,6 +2146,52 @@ public class PickleBallHomeScreen extends JFrame {
                     highlighted ? Palette.BALL_YELLOW : Palette.TEXT_WHITE);
         }
 
+<<<<<<< HEAD
+=======
+        private void drawAvatarOverlay(Graphics2D g) {
+            drawModalFrame(g, "SELECT AVATAR", "LEFT/RIGHT: CYCLE  ENTER: DONE");
+            ShopCharacter active = avatarMenu.getCurrent();
+
+            int boxSize = 36;
+            int boxX = (VIRTUAL_WIDTH - boxSize) / 2;
+            int boxY = 72; // +6 with the modal (was 66)
+
+            g.setColor(Palette.BTN_IDLE_SH);
+            g.fillRect(boxX, boxY, boxSize, boxSize);
+            g.setColor(Palette.GOLD_TRIM);
+            g.drawRect(boxX, boxY, boxSize - 1, boxSize - 1);
+
+            if (leftPreviewFrames != null && leftPreviewFrames[0] != null) {
+                // FIX: tint once per preset change, not on every paint (was
+                // rebuilding a full image 60x/second), and keep the frame's
+                // real aspect (121x280 = 0.43). Old 28x30 stretched it ~2x wide.
+                if (tintedPreview == null || tintedPreviewCharacter != active) {
+                    tintedPreview = AssetLoader.tintRedJersey(leftPreviewFrames[0], active.jerseyColor);
+                    tintedPreviewCharacter = active;
+                }
+                int previewH = 30;
+                int previewW = Math.max(8,
+                        (int) Math.round(previewH * (double) tintedPreview.getWidth() / tintedPreview.getHeight()));
+                int previewX = boxX + (boxSize - previewW) / 2;
+                g.drawImage(tintedPreview, previewX, boxY + 3, previewW, previewH, null);
+            } else {
+                g.setColor(active.jerseyColor);
+                g.fillRect(boxX + 10, boxY + 10, 16, 16);
+            }
+
+            PixelFont.drawCentered(g, "< " + active.name + " >", VIRTUAL_WIDTH / 2, 116, 1, 1, Palette.BALL_YELLOW);
+            PixelFont.drawCentered(g, active.description, VIRTUAL_WIDTH / 2, 129, 1, 1, Palette.TEXT_WHITE);
+            if (!avatarStatusMessage.isEmpty()) {
+                PixelFont.drawCentered(g, avatarStatusMessage,
+                        VIRTUAL_WIDTH / 2, 145, 1, 1, new Color(248, 113, 113));
+            } else {
+                PixelFont.drawCentered(g, active.id.equals(playerData.getEquipped())
+                                ? "EQUIPPED" : "OWNED",
+                        VIRTUAL_WIDTH / 2, 145, 1, 1, Palette.RIVAL_CYAN);
+            }
+        }
+
+>>>>>>> 1ca304f (Integrate fullscreen character shop)
         private void drawCreditsOverlay(Graphics2D g) {
             drawModalFrame(g, "GAME CREDITS", "PRESS ENTER OR CLICK TO RETURN");
             String[] lines = {

@@ -31,6 +31,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `src/GameLevel.java` and `src/Opponent.java` — level and opponent definitions, reward values, names, and difficulty labels.
 - `src/PlayerProgress.java` — progression rules, first-win reward accounting, opponent unlocks, and EXP-based player levels.
 - `src/ProgressSaveManager.java` — atomic load/save of player progression in the user profile directory.
+- `src/PlayerData.java` — connects the character shop to the game's persisted coins and character inventory.
+- `src/ShopInterface.java` and `src/ShopCharacter.java` — the Sari-Sari Store shop UI, character catalog, purchases, and equipment.
 - `src/TileMap.java` — separate 64 x 36 ground, road, sidewalk, and water layers using 32-pixel tiles.
 - `src/MapAssetRegistry.java` — named map asset keys and their paths inside the supplied map pack, including the playable character, animated NPCs, and flower/bush decorations for the editor.
 - `src/MapEditor.java` — visual map editor for placing, resizing, dragging, removing, and layering registry assets and animated NPCs.
@@ -66,6 +68,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/gameplay_opponent.png` — blue opponent idle, walking, ready, and swing poses for Training Court.
 - `assets/ui_elements.png` — original title/UI artwork sheet; the title is rendered as “PICKLE SMASH” in code.
 - `ANIMATION_UPDATES.md` — how the new animation system works and how to tune it.
+
+The Sari-Sari Store opens from its in-range interaction prompt (click, E, or Space). Purchases and equipped characters use the existing player progression save; the three original free Avatar presets remain available alongside the shop catalog, and male/female animation selection remains independent.
 
 ## Run in VS Code
 

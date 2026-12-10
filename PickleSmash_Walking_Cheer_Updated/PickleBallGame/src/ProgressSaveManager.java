@@ -6,6 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -53,6 +55,9 @@ final class ProgressSaveManager {
         properties.setProperty("version", "1");
         properties.setProperty("coins", Long.toString(progress.getCoins()));
         properties.setProperty("experience", Long.toString(progress.getTotalExperience()));
+        properties.setProperty("characters.owned",
+                String.join(",", progress.getOwnedCharacters()));
+        properties.setProperty("characters.equipped", progress.getEquippedCharacter());
         for (GameLevel level : GameLevel.values()) {
             for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 properties.setProperty(
@@ -90,6 +95,27 @@ final class ProgressSaveManager {
         PlayerProgress progress = new PlayerProgress();
         progress.setCoins(parseNonNegativeLong(properties, "coins"));
         progress.setTotalExperience(parseNonNegativeLong(properties, "experience"));
+        String ownedCharacters = properties.getProperty("characters.owned");
+        if (ownedCharacters != null) {
+            Set<String> owned = new TreeSet<>();
+            for (String id : ownedCharacters.split(",")) {
+                if (id.isEmpty() || !owned.add(id)) {
+                    throw new IllegalArgumentException("Invalid owned character list.");
+                }
+            }
+            if (containsLegacyCharacter(owned)) {
+                owned.removeIf(ProgressSaveManager::isLegacyCharacter);
+                owned.add("store10");
+                owned.add("store11");
+            }
+            progress.setOwnedCharacters(owned);
+            String equipped = properties.getProperty("characters.equipped");
+            if (equipped == null) {
+                throw new IllegalArgumentException("Missing equipped character.");
+            }
+            progress.setEquippedCharacter(
+                    isLegacyCharacter(equipped) ? "store10" : equipped);
+        }
         for (GameLevel level : GameLevel.values()) {
             for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 String key = opponentKey(level, opponent);
@@ -133,5 +159,22 @@ final class ProgressSaveManager {
 
     private static String opponentKey(GameLevel level, int opponent) {
         return "defeated." + level.name().toLowerCase() + "." + opponent;
+    }
+
+    private static boolean containsLegacyCharacter(Set<String> characterIds) {
+        for (String characterId : characterIds) {
+            if (isLegacyCharacter(characterId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isLegacyCharacter(String characterId) {
+        return switch (characterId) {
+            case "paddle_pro", "spin_master", "smash_king", "rookie", "sally",
+                    "larry", "ninja", "king" -> true;
+            default -> false;
+        };
     }
 }

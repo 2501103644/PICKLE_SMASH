@@ -1,5 +1,8 @@
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 final class PlayerProgress {
     private static final long[] LEVEL_THRESHOLDS = {
@@ -8,17 +11,113 @@ final class PlayerProgress {
 
     private final Map<GameLevel, boolean[]> defeatedOpponents =
             new EnumMap<>(GameLevel.class);
+    private final Set<String> ownedCharacters = new HashSet<>();
+    private String equippedCharacter = "store10";
     private long coins;
     private long totalExperience;
 
     PlayerProgress() {
+        ownedCharacters.add(equippedCharacter);
+        ownedCharacters.add("store10");
+        ownedCharacters.add("store11");
         for (GameLevel level : GameLevel.values()) {
             defeatedOpponents.put(level, new boolean[level.getOpponentCount()]);
         }
     }
 
+    private PlayerProgress(PlayerProgress source) {
+        coins = source.coins;
+        totalExperience = source.totalExperience;
+        equippedCharacter = source.equippedCharacter;
+        ownedCharacters.addAll(source.ownedCharacters);
+        for (GameLevel level : GameLevel.values()) {
+            defeatedOpponents.put(level, source.defeatedOpponents.get(level).clone());
+        }
+    }
+
+    PlayerProgress copy() {
+        return new PlayerProgress(this);
+    }
+
+    void copyFrom(PlayerProgress source) {
+        if (source == null) {
+            throw new IllegalArgumentException("Player progress is required.");
+        }
+        coins = source.coins;
+        totalExperience = source.totalExperience;
+        equippedCharacter = source.equippedCharacter;
+        ownedCharacters.clear();
+        ownedCharacters.addAll(source.ownedCharacters);
+        for (GameLevel level : GameLevel.values()) {
+            boolean[] sourceDefeated = source.defeatedOpponents.get(level);
+            System.arraycopy(sourceDefeated, 0, defeatedOpponents.get(level), 0,
+                    sourceDefeated.length);
+        }
+    }
+
     long getCoins() {
         return coins;
+    }
+
+    String getEquippedCharacter() {
+        return equippedCharacter;
+    }
+
+    boolean ownsCharacter(String characterId) {
+        return ownedCharacters.contains(characterId);
+    }
+
+    Set<String> getOwnedCharacters() {
+        return new TreeSet<>(ownedCharacters);
+    }
+
+    boolean buyCharacter(String characterId, int price) {
+        validateCharacter(characterId);
+        if (price < 0) {
+            throw new IllegalArgumentException("Character price cannot be negative.");
+        }
+        if (ownsCharacter(characterId) || coins < price) {
+            return false;
+        }
+        coins -= price;
+        ownedCharacters.add(characterId);
+        return true;
+    }
+
+    boolean equipCharacter(String characterId) {
+        validateCharacter(characterId);
+        if (!ownsCharacter(characterId)) {
+            return false;
+        }
+        equippedCharacter = characterId;
+        return true;
+    }
+
+    void setOwnedCharacters(Set<String> characterIds) {
+        if (characterIds == null || !characterIds.contains("store10")) {
+            throw new IllegalArgumentException("The default character must remain owned.");
+        }
+        for (String characterId : characterIds) {
+            validateCharacter(characterId);
+        }
+        ownedCharacters.clear();
+        ownedCharacters.addAll(characterIds);
+        ownedCharacters.add("store10");
+        ownedCharacters.add("store11");
+    }
+
+    void setEquippedCharacter(String characterId) {
+        validateCharacter(characterId);
+        if (!ownsCharacter(characterId)) {
+            throw new IllegalArgumentException("The equipped character must be owned.");
+        }
+        equippedCharacter = characterId;
+    }
+
+    private static void validateCharacter(String characterId) {
+        if (characterId == null || ShopCharacter.findById(characterId) == null) {
+            throw new IllegalArgumentException("Unknown character: " + characterId);
+        }
     }
 
     long getTotalExperience() {

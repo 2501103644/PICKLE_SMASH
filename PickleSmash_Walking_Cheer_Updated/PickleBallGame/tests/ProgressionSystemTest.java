@@ -11,6 +11,7 @@ public final class ProgressionSystemTest {
         verifiesOrderedProgressAndFirstVictoryRewards();
         verifiesSaveLoadAndCorruptSaveRecovery();
         verifiesLegacyTrainingSaveLoadsUnderSingleOpponentRule();
+        verifiesCharacterPurchasesAndEquipmentPersistence();
         System.out.println("ProgressionSystemTest passed.");
     }
 
@@ -198,6 +199,62 @@ public final class ProgressionSystemTest {
                     "The former Training win should complete one-opponent Training.");
             require(loaded.isOpponentUnlocked(GameLevel.BARANGAY, 1),
                     "Legacy saves should unlock the first Barangay opponent after Training.");
+            require(loaded.ownsCharacter("store10")
+                            && loaded.ownsCharacter("store11")
+                            && loaded.getEquippedCharacter().equals("store10"),
+                    "Legacy saves should migrate to the supplied free characters.");
+        } finally {
+            Files.deleteIfExists(saveFile);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void verifiesCharacterPurchasesAndEquipmentPersistence() throws IOException {
+        Path directory = Files.createTempDirectory("pickle-smash-character-test");
+        Path saveFile = directory.resolve("progress.properties");
+        try {
+            PlayerProgress progress = new PlayerProgress();
+            require(progress.ownsCharacter("store10") && progress.ownsCharacter("store11"),
+                    "The supplied store characters should be free and owned.");
+            require(progress.equipCharacter("store10")
+                            && progress.getEquippedCharacter().equals("store10"),
+                    "The supplied store characters should be immediately equippable.");
+            progress.equipCharacter("store11");
+            require(ShopCharacter.findById("store4") != null
+                            && ShopCharacter.findById("store9") != null,
+                    "All newly supplied store characters should be in the catalog.");
+            require(ShopCharacter.findById("store4").price == 600
+                            && ShopCharacter.findById("store9").price == 1100,
+                    "The new store characters should expose their configured prices.");
+            require(ShopCharacter.SHOP_CHARACTERS.length == 11
+                            && ShopCharacter.SHOP_CHARACTERS[0].id.equals("store10")
+                            && ShopCharacter.SHOP_CHARACTERS[10].id.equals("store9"),
+                    "The store should contain only the eleven supplied character images.");
+            progress.setCoins(349);
+            require(!progress.buyCharacter("store2", 350),
+                    "A purchase must fail when the player is short one coin.");
+            require(progress.getCoins() == 349 && !progress.ownsCharacter("store2"),
+                    "A failed purchase must not change coins or ownership.");
+
+            progress.setCoins(350);
+            require(progress.buyCharacter("store2", 350),
+                    "A character should be purchasable when the balance covers its price.");
+            require(progress.getCoins() == 0 && progress.ownsCharacter("store2"),
+                    "A purchase should deduct coins and grant ownership together.");
+            require(!progress.equipCharacter("store3"),
+                    "A character must be owned before it can be equipped.");
+            require(progress.equipCharacter("store2")
+                            && progress.getEquippedCharacter().equals("store2"),
+                    "An owned character should be equippable.");
+
+            ProgressSaveManager saveManager = new ProgressSaveManager(saveFile);
+            saveManager.save(progress);
+            PlayerProgress loaded = saveManager.load();
+            require(loaded.getCoins() == 0 && loaded.ownsCharacter("store2")
+                            && loaded.getEquippedCharacter().equals("store2"),
+                    "Character purchases, equipment, and coins must survive reload.");
+            require(!loaded.buyCharacter("store2", 350),
+                    "Reloading must not make an owned character purchasable again.");
         } finally {
             Files.deleteIfExists(saveFile);
             Files.deleteIfExists(directory);
