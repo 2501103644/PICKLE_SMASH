@@ -52,7 +52,10 @@ public class PickleSmashCityMap extends JPanel
     private long mapLayoutLength = -1;
     private long lastMapLayoutCheck;
     private BufferedImage[][][] basePlayerAnimationSprites;
+    private BufferedImage[][][] baseFemalePlayerAnimationSprites;
     private BufferedImage[][][] playerAnimationSprites;
+    private Color playerJerseyColor = new Color(220, 38, 38);
+    private boolean femalePlayerSelected;
 
     // Game loop state
     private Thread gameThread;
@@ -303,7 +306,101 @@ public class PickleSmashCityMap extends JPanel
                         column[0], column[1]);
             }
         }
+        BufferedImage femaleSpriteSheet = AssetLoader.loadImage("female_animation2");
+        if (femaleSpriteSheet == null) {
+            throw new IllegalStateException("Could not load assets/female_animation2.png");
+        }
+        baseFemalePlayerAnimationSprites = extractFemaleAnimationSprites(femaleSpriteSheet);
         setPlayerJerseyColor(new Color(220, 38, 38));
+    }
+
+    static BufferedImage[][][] extractFemaleAnimationSprites(BufferedImage sheet) {
+        if (sheet == null || sheet.getWidth() < 1152 || sheet.getHeight() < 768) {
+            throw new IllegalArgumentException(
+                    "Female animation sheets must be at least 1152 by 768 pixels.");
+        }
+
+        int[][] animationRows = {
+                { 68, 196 },
+                { 238, 375 }
+        };
+        double scaleX = sheet.getWidth() / 1152.0;
+        double scaleY = sheet.getHeight() / 768.0;
+        double[][] frameCenters = {
+                { 107, 174, 238, 303 },
+                { 386, 450, 513, 576 },
+                { 663, 726, 790, 853 },
+                { 932, 996, 1058, 1120 }
+        };
+        BufferedImage[][][] frames = new BufferedImage[animationRows.length][4][4];
+        int maxFrameWidth = 0;
+        int maxFrameHeight = 0;
+
+        for (int animation = 0; animation < animationRows.length; animation++) {
+            int top = (int) Math.round(animationRows[animation][0] * scaleY);
+            int bottom = (int) Math.round(animationRows[animation][1] * scaleY);
+            for (int direction = 0; direction < 4; direction++) {
+                for (int frame = 0; frame < 4; frame++) {
+                    int sheetFrame = direction * 4 + frame;
+                    double[] centers = frameCenters[direction];
+                    double cellLeft = frame == 0
+                            ? centers[0] - (centers[1] - centers[0]) / 2.0
+                            : (centers[frame - 1] + centers[frame]) / 2.0;
+                    double cellRight = frame == 3
+                            ? centers[3] + (centers[3] - centers[2]) / 2.0
+                            : (centers[frame] + centers[frame + 1]) / 2.0;
+                    int left = (int) Math.round(cellLeft * scaleX);
+                    int right = (int) Math.round(cellRight * scaleX);
+                    int minX = right;
+                    int maxX = left - 1;
+                    int minY = bottom;
+                    int maxY = top - 1;
+
+                    for (int y = top; y < bottom; y++) {
+                        for (int x = left; x < right; x++) {
+                            if (!isSheetBackground(sheet.getRGB(x, y))) {
+                                minX = Math.min(minX, x);
+                                maxX = Math.max(maxX, x);
+                                minY = Math.min(minY, y);
+                                maxY = Math.max(maxY, y);
+                            }
+                        }
+                    }
+                    if (maxX < minX || maxY < minY) {
+                        throw new IllegalStateException(
+                                "Female animation frame " + sheetFrame + " is empty.");
+                    }
+
+                    int cropLeft = Math.max(left, minX - 2);
+                    int cropTop = Math.max(top, minY - 2);
+                    int cropRight = Math.min(right, maxX + 3);
+                    int cropBottom = Math.min(bottom, maxY + 3);
+                    BufferedImage cropped = sheet.getSubimage(
+                            cropLeft, cropTop, cropRight - cropLeft, cropBottom - cropTop);
+                    BufferedImage character = removeSheetBackground(cropped);
+                    frames[animation][direction][frame] = character;
+                    maxFrameWidth = Math.max(maxFrameWidth, character.getWidth());
+                    maxFrameHeight = Math.max(maxFrameHeight, character.getHeight());
+                }
+            }
+        }
+
+        for (int animation = 0; animation < frames.length; animation++) {
+            for (int direction = 0; direction < frames[animation].length; direction++) {
+                for (int frame = 0; frame < frames[animation][direction].length; frame++) {
+                    BufferedImage character = frames[animation][direction][frame];
+                    BufferedImage aligned = new BufferedImage(
+                            maxFrameWidth, maxFrameHeight, BufferedImage.TYPE_INT_ARGB);
+                    Graphics2D graphics = aligned.createGraphics();
+                    graphics.drawImage(character,
+                            (maxFrameWidth - character.getWidth()) / 2,
+                            (maxFrameHeight - character.getHeight()) / 2, null);
+                    graphics.dispose();
+                    frames[animation][direction][frame] = aligned;
+                }
+            }
+        }
+        return frames;
     }
 
     private void loadLevelSelectionAssets() {
@@ -489,6 +586,9 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private static boolean isSheetBackground(int pixel) {
+        if ((pixel >>> 24) == 0) {
+            return true;
+        }
         int red = (pixel >>> 16) & 0xFF;
         int green = (pixel >>> 8) & 0xFF;
         int blue = pixel & 0xFF;
@@ -501,6 +601,21 @@ public class PickleSmashCityMap extends JPanel
         if (jerseyColor == null) {
             throw new IllegalArgumentException("Jersey color cannot be null.");
         }
+        playerJerseyColor = jerseyColor;
+        refreshPlayerAnimationSprites();
+    }
+
+    public void setPlayerFemale(boolean female) {
+        femalePlayerSelected = female;
+        refreshPlayerAnimationSprites();
+    }
+
+    private void refreshPlayerAnimationSprites() {
+        if (femalePlayerSelected) {
+            playerAnimationSprites = baseFemalePlayerAnimationSprites;
+            return;
+        }
+
         playerAnimationSprites = new BufferedImage[basePlayerAnimationSprites.length][][];
         for (int animation = 0; animation < basePlayerAnimationSprites.length; animation++) {
             playerAnimationSprites[animation] = new BufferedImage[basePlayerAnimationSprites[animation].length][];
@@ -508,7 +623,7 @@ public class PickleSmashCityMap extends JPanel
                 playerAnimationSprites[animation][direction] = new BufferedImage[basePlayerAnimationSprites[animation][direction].length];
                 for (int frame = 0; frame < basePlayerAnimationSprites[animation][direction].length; frame++) {
                     playerAnimationSprites[animation][direction][frame] = AssetLoader.tintRedJersey(
-                            basePlayerAnimationSprites[animation][direction][frame], jerseyColor);
+                            basePlayerAnimationSprites[animation][direction][frame], playerJerseyColor);
                 }
             }
         }
@@ -999,6 +1114,7 @@ public class PickleSmashCityMap extends JPanel
                     playerAnimationSprites, this::leaveTrainingCourt,
                     11, barangayOpponentIndex);
         }
+        trainingCourt.setPlayerFemale(femalePlayerSelected);
         trainingCourt.initialize(
                 backgroundAssetName,
                 getWidth() > 0 ? getWidth() : WINDOW_WIDTH,

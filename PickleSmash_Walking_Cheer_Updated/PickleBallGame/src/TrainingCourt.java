@@ -141,9 +141,13 @@ final class TrainingCourt {
     private final BufferedImage[] opponentReadyFrames;
     private final BufferedImage[] opponentSwingFrames;
     private final BufferedImage[] opponentSmashFrames;
-    private final BufferedImage[] playerServeFrames;
+    private final BufferedImage[] malePlayerServeFrames;
+    private BufferedImage[] femalePlayerServeFrames;
+    private BufferedImage[] playerServeFrames;
+    private BufferedImage[] femaleNormalHitFrames;
+    private BufferedImage[] femaleSmashFrames;
     private final BufferedImage[] opponentServeFrames;
-    private final BufferedImage[][][] playerSprites;
+    private BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
     private final BufferedImage[] normalHitFrames;
     private final Runnable exitAction;
@@ -219,6 +223,8 @@ final class TrainingCourt {
     private static final int NORMAL_HIT_IMPACT_FRAME = 2;
     private static final int SMASH_IMPACT_FRAME = 7;
     private static final int SMASH_SHEET_REFERENCE_WIDTH = 1774;
+    private static final int[] FEMALE_NORMAL_HIT_FRAME_INDEXES = { 0, 1, 2, 3, 7 };
+    private static final int[] FEMALE_SMASH_FRAME_INDEXES = { 0, 1, 4, 5, 6, 7 };
     // Centers of each pose in the supplied strip; assigning whole shapes avoids slicing frame edges.
     private static final int[] SMASH_FRAME_CENTERS = {
             102, 312, 522, 746, 983, 1209, 1440, 1667
@@ -354,7 +360,8 @@ final class TrainingCourt {
             this.opponentServeFrames = GameplayServeSprites.load("opponent_serve");
             this.opponentSmashFrames = opponentServeFrames;
         }
-        this.playerServeFrames = GameplayServeSprites.load("player_serve");
+        this.malePlayerServeFrames = GameplayServeSprites.load("player_serve");
+        this.playerServeFrames = malePlayerServeFrames;
         this.playerSprites = requirePlayerSprites(playerSprites);
         this.smashFrames = loadSmashFrames(requireImage("smash animation"));
         this.normalHitFrames = new BufferedImage[NORMAL_HIT_FRAME_COUNT];
@@ -370,6 +377,37 @@ final class TrainingCourt {
         this.replacementMatch.setSoundEffectsVolume(soundEffectsVolume);
         this.replacementMatch.setPlayerAnimationSprites(this.playerSprites);
         this.replacementMatch.setPlayerShotAnimationFrames(this.normalHitFrames, this.smashFrames);
+    }
+
+    void setPlayerCharacter(BufferedImage[][][] sprites, boolean female) {
+        playerSprites = requirePlayerSprites(sprites);
+        if (female) {
+            if (femalePlayerServeFrames == null) {
+                femalePlayerServeFrames = GameplayServeSprites.load("femaleserving");
+            }
+            if (femaleNormalHitFrames == null) {
+                BufferedImage[] sheetFrames = GameplayServeSprites.loadFemaleSwingFrames();
+                femaleNormalHitFrames = selectFrames(
+                        sheetFrames, FEMALE_NORMAL_HIT_FRAME_INDEXES);
+                femaleSmashFrames = selectFrames(sheetFrames, FEMALE_SMASH_FRAME_INDEXES);
+            }
+            playerServeFrames = femalePlayerServeFrames;
+            replacementMatch.setPlayerShotAnimationFrames(
+                    femaleNormalHitFrames, femaleSmashFrames, true);
+        } else {
+            playerServeFrames = malePlayerServeFrames;
+            replacementMatch.setPlayerShotAnimationFrames(normalHitFrames, smashFrames);
+        }
+        replacementMatch.setPlayerAnimationSprites(playerSprites);
+        replacementMatch.setPlayerServeAnimationFrames(playerServeFrames);
+    }
+
+    private static BufferedImage[] selectFrames(BufferedImage[] sheetFrames, int[] frameIndexes) {
+        BufferedImage[] selectedFrames = new BufferedImage[frameIndexes.length];
+        for (int i = 0; i < frameIndexes.length; i++) {
+            selectedFrames[i] = sheetFrames[frameIndexes[i]];
+        }
+        return selectedFrames;
     }
 
     boolean usesBarangayOpponentOne() {

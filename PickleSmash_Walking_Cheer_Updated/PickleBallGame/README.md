@@ -58,6 +58,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
 - `assets/gameplay_ball_animation.png` — supplied eight-frame flight animation and impact effect for the Training Court ball.
 - `assets/player_serve.png` — five-frame red player serve animation used during actual matches; `assets/opponent_serve.png` remains the blue opponent's six-frame serve animation.
+- `assets/femaleserving.png` — five-frame female player serve animation used when the female character is selected.
+- `assets/femaleswing.png` — eight-frame female swing and smash poses assigned to normal hits and powerful smashes.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
@@ -113,7 +115,7 @@ In VS Code, select **Run Map Editor** from the Run and Debug configuration list.
 ## Controls
 
 - Home: UP/DOWN or W/S to select; ENTER or SPACE to activate.
-- Settings: UP/DOWN to select, LEFT/RIGHT to adjust, click and drag volume sliders, or choose Male/Female. ESC or BACK returns Home.
+- Settings: UP/DOWN to select, LEFT/RIGHT to adjust sliders or switch the selected gender, click and drag volume sliders, or click the Male/Female buttons. The highlighted gender is used for the playable character and stays synchronized with the gender selection screen. ESC or BACK returns Home.
 - Avatar: LEFT/RIGHT or A/D to change preset; ENTER or ESC to return.
 - City map: WASD or arrow keys to walk; hold SHIFT to jog. Use E or SPACE near a landmark to inspect it or an NPC to talk. Advance dialogue with NEXT or E/SPACE; SKIP or ESC closes it. PLAY opens the level selector; Coach Rey opens it on Training. NPC auras highlight talkable characters when nearby. Use the mouse wheel or +/- to zoom and M for full-map view. Press 1–4 to warp between districts, F3 to toggle tile/collision/district overlays, and F12 to export a 2048 x 1152 PNG. ESC returns to Home.
 - Level and opponent selection: choose a level card to view its three opponents, status, difficulty, and first-win rewards. Select an available or defeated opponent and press PLAY MATCH; match results offer CONTINUE, REMATCH, and LEVEL SELECT.

@@ -25,7 +25,8 @@ The animated crowd overlay has been removed. Spectators painted into the court b
 
 - Training Court displays the supplied ball sprite during play, animating its eight flight frames while the rally is active and using a flight frame while waiting to serve.
 - The ball visibly arcs between hits, casts a shadow that stays on the court, and bounces on each landing; the sheet's star frame marks paddle, court, and net impacts.
-- Player and opponent serves play their matching six-frame red and blue serving animations before the ball launches. Their sheet backgrounds are removed when the frames load.
+- Male player and opponent serves play their matching serving animations before the ball launches. Female players use the five-frame `assets/femaleserving.png` sequence; its dark sheet background is removed while preserving each frame's spacing and proportions.
+- Female left-click hits and right-click smashes use separate ordered pose sequences from the eight-frame `assets/femaleswing.png` sheet. Frame cuts follow the artwork gaps to exclude neighboring poses; the overlapping left-edge fragment in the smash follow-through is cleared without shifting the character. Both sequences finish on the recovery pose before returning to idle.
 - Singles rules now govern Training Court rallies, including serve and return bounces, legal service courts, kitchen volleys, faults, and side-out scoring. The simplified 2D ball movement still does not model true 3D height or drop-serve mechanics.
 
 ## New assets

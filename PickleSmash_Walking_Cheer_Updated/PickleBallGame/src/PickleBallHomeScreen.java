@@ -932,6 +932,10 @@ public class PickleBallHomeScreen extends JFrame {
         private static final int SETTINGS_SLIDER_WIDTH = 78;
         private static final int SETTINGS_SLIDER_ROW_ONE_Y_OFFSET = 38;
         private static final int SETTINGS_SLIDER_ROW_TWO_Y_OFFSET = 58;
+        private static final int SETTINGS_GENDER_BUTTON_Y =
+                SETTINGS_PANEL_Y + 73;
+        private static final int SETTINGS_GENDER_BUTTON_WIDTH = 62;
+        private static final int SETTINGS_GENDER_BUTTON_HEIGHT = 13;
         private static final int SETTINGS_SLIDER_HITBOX_X_OFFSET = 112;
         private static final int SETTINGS_SLIDER_HITBOX_Y_OFFSET = -4;
         private static final int SETTINGS_SLIDER_HITBOX_WIDTH = 90;
@@ -941,7 +945,9 @@ public class PickleBallHomeScreen extends JFrame {
         private static final int SETTINGS_BACK_BUTTON_Y_OFFSET = 92;
         private static final int SETTINGS_VOLUME_VALUE_X_OFFSET = 5;
         private static final int SETTINGS_SLIDER_X = SETTINGS_PANEL_X + SETTINGS_SLIDER_X_OFFSET;
-        private static final int SETTINGS_BACK_OPTION = 2;
+        private static final int SETTINGS_MALE_OPTION = 2;
+        private static final int SETTINGS_FEMALE_OPTION = 3;
+        private static final int SETTINGS_BACK_OPTION = 4;
         private final Rectangle[] settingsSliderHitboxes = {
                 new Rectangle(
                         SETTINGS_PANEL_X + SETTINGS_SLIDER_HITBOX_X_OFFSET,
@@ -973,6 +979,13 @@ public class PickleBallHomeScreen extends JFrame {
                 SETTINGS_PANEL_Y + SETTINGS_BACK_BUTTON_Y_OFFSET,
                 SETTINGS_BACK_BUTTON_WIDTH,
                 SETTINGS_BACK_BUTTON_HEIGHT);
+        private final Rectangle settingsMaleHitbox = new Rectangle(
+                SETTINGS_PANEL_X + 82, SETTINGS_GENDER_BUTTON_Y,
+                SETTINGS_GENDER_BUTTON_WIDTH, SETTINGS_GENDER_BUTTON_HEIGHT);
+        private final Rectangle settingsFemaleHitbox = new Rectangle(
+                settingsMaleHitbox.x + SETTINGS_GENDER_BUTTON_WIDTH + 6,
+                SETTINGS_GENDER_BUTTON_Y,
+                SETTINGS_GENDER_BUTTON_WIDTH, SETTINGS_GENDER_BUTTON_HEIGHT);
         private final Rectangle usernameInputHitbox = new Rectangle(70, 82, 180, 22);
         private final Rectangle usernameContinueHitbox = new Rectangle(116, 112, 88, 20);
 
@@ -1132,6 +1145,7 @@ public class PickleBallHomeScreen extends JFrame {
             PickleSmashCityMap cityMap = new PickleSmashCityMap(
                     hoverSound, clickSound, mapBackgroundMusic, matchBackgroundMusic, soundFxVolume);
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
+            cityMap.setPlayerFemale(playerGender == Gender.FEMALE);
             cityMap.setPlayerProfileName(playerUsername);
             cityMap.showStorylineIntro();
             cityMap.setExitAction(() -> {
@@ -1423,7 +1437,9 @@ public class PickleBallHomeScreen extends JFrame {
                     }
 
                     if (currentState == GameState.SETTINGS) {
-                        if (settingsBackHitbox.contains(vx, vy)) {
+                        if (settingsBackHitbox.contains(vx, vy)
+                                || settingsMaleHitbox.contains(vx, vy)
+                                || settingsFemaleHitbox.contains(vx, vy)) {
                             clickSound.play();
                         }
                         handleSettingsClick(vx, vy);
@@ -1490,6 +1506,22 @@ public class PickleBallHomeScreen extends JFrame {
             switch (settingsSelection) {
                 case 0 -> setSoundFxVolume(soundFxVolume + direction * 5);
                 case 1 -> setBackgroundMusicVolume(backgroundMusicVolume + direction * 5);
+                case SETTINGS_MALE_OPTION -> {
+                    if (direction > 0) {
+                        playerGender = Gender.FEMALE;
+                        settingsSelection = SETTINGS_FEMALE_OPTION;
+                    } else {
+                        playerGender = Gender.MALE;
+                    }
+                }
+                case SETTINGS_FEMALE_OPTION -> {
+                    if (direction < 0) {
+                        playerGender = Gender.MALE;
+                        settingsSelection = SETTINGS_MALE_OPTION;
+                    } else {
+                        playerGender = Gender.FEMALE;
+                    }
+                }
                 default -> {
                     return;
                 }
@@ -1497,8 +1529,19 @@ public class PickleBallHomeScreen extends JFrame {
         }
 
         private void activateSelectedSetting() {
-            if (settingsSelection == SETTINGS_BACK_OPTION) {
-                currentState = GameState.HOME;
+            switch (settingsSelection) {
+                case SETTINGS_MALE_OPTION -> {
+                    playerGender = Gender.MALE;
+                    clickSound.play();
+                }
+                case SETTINGS_FEMALE_OPTION -> {
+                    playerGender = Gender.FEMALE;
+                    clickSound.play();
+                }
+                case SETTINGS_BACK_OPTION -> currentState = GameState.HOME;
+                default -> {
+                    return;
+                }
             }
         }
 
@@ -1507,6 +1550,12 @@ public class PickleBallHomeScreen extends JFrame {
                 if (settingsSliderHoverHitboxes[i].contains(x, y)) {
                     return i;
                 }
+            }
+            if (settingsMaleHitbox.contains(x, y)) {
+                return SETTINGS_MALE_OPTION;
+            }
+            if (settingsFemaleHitbox.contains(x, y)) {
+                return SETTINGS_FEMALE_OPTION;
             }
             return settingsBackHitbox.contains(x, y) ? SETTINGS_BACK_OPTION : -1;
         }
@@ -1518,6 +1567,16 @@ public class PickleBallHomeScreen extends JFrame {
         }
 
         private void handleSettingsClick(int x, int y) {
+            if (settingsMaleHitbox.contains(x, y)) {
+                settingsSelection = SETTINGS_MALE_OPTION;
+                playerGender = Gender.MALE;
+                return;
+            }
+            if (settingsFemaleHitbox.contains(x, y)) {
+                settingsSelection = SETTINGS_FEMALE_OPTION;
+                playerGender = Gender.FEMALE;
+                return;
+            }
             if (settingsBackHitbox.contains(x, y)) {
                 settingsSelection = SETTINGS_BACK_OPTION;
                 currentState = GameState.HOME;
@@ -1938,7 +1997,8 @@ public class PickleBallHomeScreen extends JFrame {
                     maleGenderHitbox.width,
                     maleGenderHitbox.height,
                     Gender.MALE.label,
-                    hoveredGender == Gender.MALE);
+                    hoveredGender == Gender.MALE || playerGender == Gender.MALE,
+                    false);
             drawBeveledButton(
                     g,
                     femaleGenderHitbox.x,
@@ -1946,7 +2006,8 @@ public class PickleBallHomeScreen extends JFrame {
                     femaleGenderHitbox.width,
                     femaleGenderHitbox.height,
                     Gender.FEMALE.label,
-                    hoveredGender == Gender.FEMALE);
+                    hoveredGender == Gender.FEMALE || playerGender == Gender.FEMALE,
+                    false);
         }
 
         private void drawUsernameOverlay(Graphics2D g) {
@@ -1994,6 +2055,20 @@ public class PickleBallHomeScreen extends JFrame {
             drawSettingsSlider(
                     g, "BACKGROUND MUSIC", 1,
                     SETTINGS_PANEL_Y + SETTINGS_SLIDER_ROW_TWO_Y_OFFSET, backgroundMusicVolume);
+            g.setColor(Palette.TEXT_WHITE);
+            PixelFont.draw(
+                    g, "GENDER", SETTINGS_PANEL_X + SETTINGS_CONTENT_LEFT_OFFSET,
+                    SETTINGS_GENDER_BUTTON_Y + 3, 1, 1, g.getColor());
+            drawBeveledButton(
+                    g, settingsMaleHitbox.x, settingsMaleHitbox.y,
+                    settingsMaleHitbox.width, settingsMaleHitbox.height, Gender.MALE.label,
+                    playerGender == Gender.MALE,
+                    false);
+            drawBeveledButton(
+                    g, settingsFemaleHitbox.x, settingsFemaleHitbox.y,
+                    settingsFemaleHitbox.width, settingsFemaleHitbox.height, Gender.FEMALE.label,
+                    playerGender == Gender.FEMALE,
+                    false);
             drawBeveledButton(
                     g,
                     settingsBackHitbox.x,

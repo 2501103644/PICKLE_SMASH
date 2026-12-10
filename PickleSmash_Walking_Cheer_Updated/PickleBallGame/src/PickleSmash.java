@@ -206,6 +206,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private double playerShotAnimationTime;
     private double playerShotAnimationDuration;
     private boolean playerShotAnimationSmash;
+    private boolean playerShotAnimationFitsDuration;
     private double playerServeAnimationTime;
     private boolean playerServeAnimationActive;
 
@@ -218,7 +219,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     private BufferedImage[][][] customPlayerAnimationSprites;
     private BufferedImage[] playerHitAnimationFrames;
     private BufferedImage[] playerSmashAnimationFrames;
-    private final BufferedImage[] playerServeAnimationFrames;
+    private BufferedImage[] playerServeAnimationFrames;
     private OpponentAnimationSprites opponentAnimationSprites;
     private OpponentAnimationSprites baseOpponentAnimationSprites;
     private GameplayOpponentSprites customOpponentAnimationSprites;
@@ -446,13 +447,26 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
                 ? sprites : customPlayerAnimationSprites;
     }
 
+    void setPlayerServeAnimationFrames(BufferedImage[] frames) {
+        if (frames == null || frames.length == 0) {
+            throw new IllegalArgumentException("Player serve animation frames are required.");
+        }
+        playerServeAnimationFrames = frames;
+    }
+
     void setPlayerShotAnimationFrames(BufferedImage[] hitFrames, BufferedImage[] smashFrames) {
+        setPlayerShotAnimationFrames(hitFrames, smashFrames, false);
+    }
+
+    void setPlayerShotAnimationFrames(
+            BufferedImage[] hitFrames, BufferedImage[] smashFrames, boolean fitDuration) {
         if (hitFrames == null || hitFrames.length == 0
                 || smashFrames == null || smashFrames.length == 0) {
             throw new IllegalArgumentException("Player hit and smash animation frames are required.");
         }
         playerHitAnimationFrames = hitFrames;
         playerSmashAnimationFrames = smashFrames;
+        playerShotAnimationFitsDuration = fitDuration;
     }
 
     private static OpponentAnimationSprites loadBarangayOpponent(int opponentIndex) {
@@ -937,8 +951,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         if (playerServeAnimationActive) {
             playerServeAnimationTime += dt;
-            if (playerServeAnimationTime >= playerServeAnimationFrames.length / 8.0) {
-                playerServeAnimationTime = playerServeAnimationFrames.length / 8.0;
+            if (playerServeAnimationTime >= getPlayerServeAnimationDuration()) {
+                playerServeAnimationTime = getPlayerServeAnimationDuration();
                 playerServeAnimationActive = false;
                 executeServe("YOU");
             }
@@ -2305,7 +2319,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         if (isPlayer && playerServeAnimationActive) {
             int frame = Math.min(
                     playerServeAnimationFrames.length - 1,
-                    (int) (playerServeAnimationTime * 8));
+                    (int) (playerServeAnimationTime
+                            * playerServeAnimationFrames.length
+                            / getPlayerServeAnimationDuration()));
             BufferedImage sprite = playerServeAnimationFrames[frame];
             double spriteHeight = 88 * s;
             double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
@@ -2392,8 +2408,15 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         if (frames == null || frames.length == 0) {
             return null;
         }
-        int frame = Math.min(frames.length - 1, (int) (playerShotAnimationTime / 0.09));
+        int frame = playerShotAnimationFitsDuration
+                ? (int) (playerShotAnimationTime / playerShotAnimationDuration * frames.length)
+                : (int) (playerShotAnimationTime / 0.09);
+        frame = Math.min(frames.length - 1, frame);
         return frames[frame];
+    }
+
+    private double getPlayerServeAnimationDuration() {
+        return playerServeAnimationFrames.length / 8.0;
     }
 
     private void drawPlayerShotAnimation(
