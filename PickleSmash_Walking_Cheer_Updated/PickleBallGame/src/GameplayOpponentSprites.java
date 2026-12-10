@@ -101,8 +101,7 @@ final class GameplayOpponentSprites extends OpponentAnimationSprites {
                     "The opponent sprite sheet must be 1536 by 1024 or 1344 by 756 pixels.");
         }
 
-        BufferedImage transparentSheet =
-                OpponentIdleSprites.removeConnectedWhiteFringe(sheet);
+        BufferedImage transparentSheet = OpponentIdleSprites.removeConnectedCheckerboard(sheet);
         int rowHeight = transparentSheet.getHeight() / 4;
         BufferedImage[] idleFrames = extractRow(transparentSheet, 0, rowHeight, 4);
         BufferedImage[] walkFrames = extractRow(transparentSheet, 1, rowHeight, 4);

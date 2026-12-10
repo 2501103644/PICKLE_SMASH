@@ -429,13 +429,13 @@ public class PickleSmashCityMap extends JPanel
             throw new IllegalStateException("Barangay champion character sheet must be at least 960x768 pixels.");
         }
 
-        int[] sheetRows = { 0, 0, 1, 2 };
+        int[] sheetRowOffsets = { 0, 0, 240, 480 };
         for (int levelRow = 0; levelRow < levelSelectionCharacters.length; levelRow++) {
-            int sheetRow = sheetRows[levelRow];
+            int sourceY = sheetRowOffsets[levelRow];
             for (int character = 0; character < levelSelectionCharacters[levelRow].length; character++) {
                 int sourceX = 192 + character * 256;
                 BufferedImage opponentCrop = characterSheet.getSubimage(
-                        sourceX, sheetRow * 256, 256, 256);
+                        sourceX, sourceY, 256, 256);
                 BufferedImage opponent = cleanOpponentCrop(opponentCrop);
                 levelSelectionCharacters[levelRow][character] = opponent;
                 lockedLevelSelectionCharacters[levelRow][character] =
@@ -1865,9 +1865,23 @@ public class PickleSmashCityMap extends JPanel
         }
 
         if (!fullMapOverview) {
-            drawControlsBar(g, vw, vh);
-            if (nearbyLandmark != null && nearbyLandmark.npc && activeDialogue == null) {
-                drawNpcInteractionPrompt(g, nearbyLandmark, vw, vh);
+            // Bottom Controls Bar
+            String controlsText = "WASD / ARROWS WALK   E / SPACE INTERACT   M MAP   SCROLL / PLUS / MINUS ZOOM";
+            int controlScale = vw >= 1100 ? 2 : 1;
+            int barW = Math.min(vw - 32,
+                    PickleBallHomeScreen.PixelFont.getWidth(controlsText, controlScale, 1) + 32);
+            int barX = (vw - barW) / 2;
+            drawPixelPanel(g, barX, vh - 42, barW, 32);
+            drawPixelCentered(g, controlsText, vw / 2, vh - 33, controlScale, 1,
+                    PickleBallHomeScreen.Palette.TEXT_WHITE);
+
+            if (nearbyLandmark != null && activeDialogue == null) {
+                String prompt = nearbyLandmark.npc
+                        ? "E TALK TO " + nearbyLandmark.title
+                        : "E INSPECT " + nearbyLandmark.title;
+                int promptScale = vw >= 700 ? 2 : 1;
+                int pw = PickleBallHomeScreen.PixelFont.getWidth(prompt, promptScale, 1) + 32;
+                drawPixelButton(g, (vw - pw) / 2, vh - 90, pw, 36, prompt, true, promptScale);
             }
         }
 
@@ -1958,168 +1972,6 @@ public class PickleSmashCityMap extends JPanel
             dialogueSkipButtonBounds.setBounds(0, 0, 0, 0);
         }
 
-    }
-
-    private void drawNpcInteractionPrompt(Graphics2D g, Landmark npc, int vw, int vh) {
-        int maxWidth = Math.max(1, vw - 24);
-        int keyWidth = PickleBallHomeScreen.PixelFont.getWidth("E", 1, 1) + 10;
-        int textGap = 7;
-        int fixedWidth = 20 + keyWidth + textGap
-                + PickleBallHomeScreen.PixelFont.getWidth("TALK TO", 1, 1) + textGap;
-        int nameWidth = Math.max(1, maxWidth - fixedWidth);
-        String displayName = npc.title;
-        while (!displayName.isEmpty()
-                && PickleBallHomeScreen.PixelFont.getWidth(displayName, 1, 1) > nameWidth) {
-            displayName = displayName.substring(0, displayName.length() - 1);
-        }
-        int promptWidth = Math.min(maxWidth, fixedWidth
-                + PickleBallHomeScreen.PixelFont.getWidth(displayName, 1, 1));
-        int boxHeight = 28;
-        int pointerHeight = 7;
-        int bob = (int) Math.round(Math.sin(animTime * 3.2) * 2.0);
-        double npcTopY = npc.interactY
-                - npc.indicatorHeight / MapLayoutStore.NPC_INTERACTION_AURA_HEIGHT_SCALE;
-        int npcScreenX = (int) Math.round(vw * 0.5 + (npc.interactX - camX) * camZoom);
-        int npcScreenY = (int) Math.round(vh * 0.5 + (npcTopY - camY) * camZoom);
-        int promptX = Math.max(12, Math.min(vw - promptWidth - 12,
-                npcScreenX - promptWidth / 2));
-        int controlsTop = vh - 42;
-        int promptY = npcScreenY - boxHeight - pointerHeight - 8 + bob;
-        promptY = Math.max(12, Math.min(promptY, controlsTop - boxHeight - pointerHeight - 12));
-
-        drawPixelPanel(g, promptX, promptY, promptWidth, boxHeight);
-        double pressCycle = animTime % 2.4;
-        int pressOffset = pressCycle < 0.24
-                ? (int) Math.round(2.0 * Math.sin(Math.PI * pressCycle / 0.24)) : 0;
-        int keyX = promptX + 8;
-        int keyY = promptY + 5;
-        drawKeycap(g, keyX, keyY, "E", true, pressOffset);
-
-        int textX = keyX + keyWidth + textGap;
-        int textY = promptY + 10;
-        PickleBallHomeScreen.PixelFont.draw(g, "TALK TO", textX, textY, 1, 1,
-                PickleBallHomeScreen.Palette.TEXT_WHITE);
-        textX += PickleBallHomeScreen.PixelFont.getWidth("TALK TO", 1, 1) + textGap;
-        PickleBallHomeScreen.PixelFont.draw(g, displayName, textX, textY, 1, 1,
-                PickleBallHomeScreen.Palette.BALL_YELLOW);
-
-        int pointerCenterX = Math.max(promptX + 8,
-                Math.min(promptX + promptWidth - 8, npcScreenX));
-        g.setColor(PickleBallHomeScreen.Palette.GOLD_TRIM);
-        g.fillPolygon(
-                new int[] { pointerCenterX - 7, pointerCenterX + 7, pointerCenterX },
-                new int[] { promptY + boxHeight - 1, promptY + boxHeight - 1,
-                        promptY + boxHeight + pointerHeight }, 3);
-        g.setColor(PickleBallHomeScreen.Palette.MODAL_BG);
-        g.fillPolygon(
-                new int[] { pointerCenterX - 4, pointerCenterX + 4, pointerCenterX },
-                new int[] { promptY + boxHeight - 1, promptY + boxHeight - 1,
-                        promptY + boxHeight + pointerHeight - 3 }, 3);
-    }
-
-    private void drawControlsBar(Graphics2D g, int vw, int vh) {
-        boolean showLabels = vw >= 430;
-        int separatorWidth = 13;
-        int groupGap = 7;
-        int capGap = 4;
-        String[] moveKeys = { "W", "A", "S", "D", "ARROWS" };
-        String[] interactKeys = { "E", "SPACE" };
-        String[] mapKeys = { "M" };
-        String[] zoomKeys = { "SCROLL", "+/-" };
-        int contentWidth = getKeyGroupWidth(moveKeys, showLabels ? "MOVE" : "", capGap)
-                + getKeyGroupWidth(interactKeys, showLabels ? "INTERACT" : "", capGap)
-                + getKeyGroupWidth(mapKeys, showLabels ? "MAP" : "", capGap)
-                + getKeyGroupWidth(zoomKeys, showLabels ? "ZOOM" : "", capGap)
-                + separatorWidth * 3 + groupGap * 6;
-        int maxContentWidth = Math.max(1, vw - 24);
-        if (contentWidth > maxContentWidth && showLabels) {
-            showLabels = false;
-            contentWidth = getKeyGroupWidth(moveKeys, "", capGap)
-                    + getKeyGroupWidth(interactKeys, "", capGap)
-                    + getKeyGroupWidth(mapKeys, "", capGap)
-                    + getKeyGroupWidth(zoomKeys, "", capGap)
-                    + separatorWidth * 3 + groupGap * 6;
-        }
-        double horizontalScale = Math.min(1.0, maxContentWidth / (double) contentWidth);
-        Graphics2D controlsGraphics = (Graphics2D) g.create();
-        controlsGraphics.translate(vw * (1.0 - horizontalScale) / 2.0, 0);
-        controlsGraphics.scale(horizontalScale, 1.0);
-        int barHeight = 32;
-        int barX = (vw - contentWidth - 20) / 2;
-        int barWidth = contentWidth + 20;
-        int barY = vh - 42;
-        drawPixelPanel(controlsGraphics, barX, barY, barWidth, barHeight);
-
-        int x = barX + 10 + groupGap;
-        int capY = barY + 6;
-        x = drawKeyGroup(controlsGraphics, x, capY, moveKeys, showLabels ? "MOVE" : "",
-                false, capGap);
-        x += groupGap;
-        drawControlDivider(controlsGraphics, x, barY, barHeight);
-        x += separatorWidth + groupGap;
-
-        x = drawKeyGroup(controlsGraphics, x, capY, interactKeys, showLabels ? "INTERACT" : "",
-                true, capGap);
-        x += groupGap;
-        drawControlDivider(controlsGraphics, x, barY, barHeight);
-        x += separatorWidth + groupGap;
-
-        x = drawKeyGroup(controlsGraphics, x, capY, mapKeys, showLabels ? "MAP" : "",
-                false, capGap);
-        x += groupGap;
-        drawControlDivider(controlsGraphics, x, barY, barHeight);
-        x += separatorWidth + groupGap;
-
-        drawKeyGroup(controlsGraphics, x, capY, zoomKeys, showLabels ? "ZOOM" : "",
-                false, capGap);
-        controlsGraphics.dispose();
-    }
-
-    private int getKeyGroupWidth(String[] keys, String label, int gap) {
-        int width = 0;
-        for (String key : keys) {
-            width += PickleBallHomeScreen.PixelFont.getWidth(key, 1, 1) + 8;
-        }
-        width += Math.max(0, keys.length - 1) * gap;
-        if (!label.isEmpty()) {
-            width += gap + PickleBallHomeScreen.PixelFont.getWidth(label, 1, 1);
-        }
-        return width;
-    }
-
-    private int drawKeyGroup(
-            Graphics2D g, int x, int y, String[] keys, String label, boolean gold, int gap) {
-        for (String key : keys) {
-            x += drawKeycap(g, x, y, key, gold, 0) + gap;
-        }
-        if (!label.isEmpty()) {
-            x += gap;
-            PickleBallHomeScreen.PixelFont.draw(g, label, x, y + 6, 1, 1,
-                    PickleBallHomeScreen.Palette.TEXT_WHITE);
-            x += PickleBallHomeScreen.PixelFont.getWidth(label, 1, 1);
-        }
-        return x - gap;
-    }
-
-    private int drawKeycap(Graphics2D g, int x, int y, String label, boolean gold, int pressOffset) {
-        int textWidth = PickleBallHomeScreen.PixelFont.getWidth(label, 1, 1);
-        int width = textWidth + 8;
-        int height = 19;
-        int shiftedY = y + pressOffset;
-        g.setColor(gold ? PickleBallHomeScreen.Palette.GOLD_TRIM : new Color(100, 116, 139));
-        g.fillRect(x, shiftedY, width, height);
-        g.setColor(gold ? new Color(15, 23, 42) : PickleBallHomeScreen.Palette.MODAL_BG);
-        g.fillRect(x + 2, shiftedY + 2, width - 4, height - 4);
-        PickleBallHomeScreen.PixelFont.drawCentered(g, label, x + width / 2,
-                shiftedY + 6, 1, 1,
-                gold ? PickleBallHomeScreen.Palette.BALL_YELLOW
-                        : PickleBallHomeScreen.Palette.TEXT_WHITE);
-        return width;
-    }
-
-    private void drawControlDivider(Graphics2D g, int x, int y, int height) {
-        g.setColor(new Color(71, 85, 105));
-        g.fillRect(x + 6, y + 8, 1, height - 16);
     }
 
     private void executeAdminCommand(String command) {
