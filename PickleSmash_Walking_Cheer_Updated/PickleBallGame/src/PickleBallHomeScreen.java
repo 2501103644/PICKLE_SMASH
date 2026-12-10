@@ -104,7 +104,7 @@ public class PickleBallHomeScreen extends JFrame {
     }
 
     // =========================================================================
-    // 1. ENCAPSULATED RETRO PALETTE, STATES & AVATAR PRESETS
+    // 1. ENCAPSULATED RETRO PALETTE & STATES
     // =========================================================================
     static final class Palette {
         static final Color SKY_TOP = new Color(24, 48, 89);
@@ -145,7 +145,6 @@ public class PickleBallHomeScreen extends JFrame {
         HOME,
         PLAYING,
         MAP,
-        AVATAR,
         SETTINGS,
         CREDITS
     }
@@ -163,7 +162,6 @@ public class PickleBallHomeScreen extends JFrame {
 
     enum MenuAction {
         PLAY("PLAY"),
-        AVATAR("AVATAR"),
         SETTINGS("SETTINGS"),
         CREDITS("CREDITS"),
         EXIT("EXIT");
@@ -172,22 +170,6 @@ public class PickleBallHomeScreen extends JFrame {
 
         MenuAction(String label) {
             this.label = label;
-        }
-    }
-
-    enum AvatarPreset {
-        PADDLE_PRO("PADDLE PRO", "BALANCED SPEED AND CONTROL", new Color(220, 38, 38)),
-        SPIN_MASTER("SPIN MASTER", "HIGH TOPSPIN AND SLICE", new Color(14, 165, 233)),
-        SMASH_KING("SMASH KING", "HEAVY NET POWER SHOTS", new Color(168, 85, 247));
-
-        final String name;
-        final String trait;
-        final Color jerseyColor;
-
-        AvatarPreset(String name, String trait, Color jerseyColor) {
-            this.name = name;
-            this.trait = trait;
-            this.jerseyColor = jerseyColor;
         }
     }
 
@@ -910,11 +892,11 @@ public class PickleBallHomeScreen extends JFrame {
     static class GameCanvas extends JPanel implements ActionListener {
         private static final double LOADING_DURATION_SECONDS = 3.0;
         private static final double USERNAME_ERROR_DURATION_SECONDS = 1.5;
+        private static final Color PLAYER_JERSEY_COLOR = new Color(220, 38, 38);
         private final BufferedImage pixelBuffer;
         private final Timer gameLoop;
         private final List<PixelEntity> worldEntities = new ArrayList<>();
         private final CircularMenu<MenuAction> menu = new CircularMenu<>();
-        private final CircularMenu<AvatarPreset> avatarMenu = new CircularMenu<>();
         private final Map<MenuAction, Runnable> actionDispatch = new HashMap<>();
         private final Map<MenuAction, Rectangle> buttonHitboxes = new HashMap<>();
         private final BackgroundMusic backgroundMusic;
@@ -990,9 +972,6 @@ public class PickleBallHomeScreen extends JFrame {
 
         private BufferedImage courtBackground;
         private BufferedImage[] loadingNpcFrames;
-        private BufferedImage tintedPreview;
-        private AvatarPreset tintedPreviewPreset;
-        private BufferedImage[] leftPreviewFrames;
         private CourtPlayer leftPlayer;
         private CourtPlayer rightPlayer;
         private RallyPickleball rallyBall;
@@ -1077,15 +1056,11 @@ public class PickleBallHomeScreen extends JFrame {
                 blueSwing = spriteGrid[1][2];
                 ballSprite = spriteGrid[2][0];
             }
-            leftPreviewFrames = redIdle != null
-                    ? new BufferedImage[] { redIdle }
-                    : null;
-
             rallyBall = new RallyPickleball(92, 136, 128, 3, ballSprite);
 
             leftPlayer = new CourtPlayer(
                     40, 108, true, false,
-                    avatarMenu.getCurrent().jerseyColor,
+                    PLAYER_JERSEY_COLOR,
                     redIdle, null, redReady, redSwing, redWalkFrames, rallyBall);
 
             // Flip the second row so the blue player faces left toward the net.
@@ -1142,13 +1117,8 @@ public class PickleBallHomeScreen extends JFrame {
             for (MenuAction action : MenuAction.values()) {
                 menu.add(action);
             }
-            for (AvatarPreset preset : AvatarPreset.values()) {
-                avatarMenu.add(preset);
-            }
-
             // O(1) Command Dispatch Table
             actionDispatch.put(MenuAction.PLAY, () -> startMatch());
-            actionDispatch.put(MenuAction.AVATAR, () -> currentState = GameState.AVATAR);
             actionDispatch.put(MenuAction.SETTINGS, () -> currentState = GameState.SETTINGS);
             actionDispatch.put(MenuAction.CREDITS, () -> currentState = GameState.CREDITS);
             actionDispatch.put(MenuAction.EXIT, () -> System.exit(0));
@@ -1168,7 +1138,7 @@ public class PickleBallHomeScreen extends JFrame {
             PickleBallHomeScreen owner = (PickleBallHomeScreen) SwingUtilities.getWindowAncestor(this);
             PickleSmashCityMap cityMap = new PickleSmashCityMap(
                     hoverSound, clickSound, mapBackgroundMusic, matchBackgroundMusic, soundFxVolume);
-            cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
+            cityMap.setPlayerJerseyColor(PLAYER_JERSEY_COLOR);
             cityMap.setPlayerFemale(playerGender == Gender.FEMALE);
             cityMap.setPlayerProfileName(playerUsername);
             cityMap.showStorylineIntro();
@@ -1248,22 +1218,6 @@ public class PickleBallHomeScreen extends JFrame {
                             case KeyEvent.VK_ESCAPE -> currentState = GameState.HOME;
                         }
                         repaint();
-                        return;
-                    }
-
-                    if (currentState == GameState.AVATAR) {
-                        switch (code) {
-                            case KeyEvent.VK_LEFT, KeyEvent.VK_A -> {
-                                avatarMenu.movePrev();
-                                leftPlayer.setJerseyColor(avatarMenu.getCurrent().jerseyColor);
-                            }
-                            case KeyEvent.VK_RIGHT, KeyEvent.VK_D -> {
-                                avatarMenu.moveNext();
-                                leftPlayer.setJerseyColor(avatarMenu.getCurrent().jerseyColor);
-                            }
-                            case KeyEvent.VK_ESCAPE, KeyEvent.VK_ENTER, KeyEvent.VK_SPACE ->
-                                currentState = GameState.HOME;
-                        }
                         return;
                     }
 
@@ -1454,17 +1408,6 @@ public class PickleBallHomeScreen extends JFrame {
                         }
                         handleSettingsClick(vx, vy);
                         repaint();
-                        return;
-                    }
-
-                    if (currentState == GameState.AVATAR) {
-                        clickSound.play();
-                        if (vy >= 138) {
-                            currentState = GameState.HOME;
-                        } else {
-                            avatarMenu.moveNext();
-                            leftPlayer.setJerseyColor(avatarMenu.getCurrent().jerseyColor);
-                        }
                         return;
                     }
 
@@ -1726,7 +1669,6 @@ public class PickleBallHomeScreen extends JFrame {
                     /* The court is unobstructed during the rally. */ }
                 case MAP -> {
                     /* The city map is hosted directly in the game window. */ }
-                case AVATAR -> drawAvatarOverlay(g2);
                 case SETTINGS -> drawSettingsOverlay(g2);
                 case CREDITS -> drawCreditsOverlay(g2);
             }
@@ -2112,41 +2054,6 @@ public class PickleBallHomeScreen extends JFrame {
                     1,
                     1,
                     highlighted ? Palette.BALL_YELLOW : Palette.TEXT_WHITE);
-        }
-
-        private void drawAvatarOverlay(Graphics2D g) {
-            drawModalFrame(g, "SELECT AVATAR", "LEFT/RIGHT: CYCLE  ENTER: DONE");
-            AvatarPreset active = avatarMenu.getCurrent();
-
-            int boxSize = 36;
-            int boxX = (VIRTUAL_WIDTH - boxSize) / 2;
-            int boxY = 72; // +6 with the modal (was 66)
-
-            g.setColor(Palette.BTN_IDLE_SH);
-            g.fillRect(boxX, boxY, boxSize, boxSize);
-            g.setColor(Palette.GOLD_TRIM);
-            g.drawRect(boxX, boxY, boxSize - 1, boxSize - 1);
-
-            if (leftPreviewFrames != null && leftPreviewFrames[0] != null) {
-                // FIX: tint once per preset change, not on every paint (was
-                // rebuilding a full image 60x/second), and keep the frame's
-                // real aspect (121x280 = 0.43). Old 28x30 stretched it ~2x wide.
-                if (tintedPreview == null || tintedPreviewPreset != active) {
-                    tintedPreview = AssetLoader.tintRedJersey(leftPreviewFrames[0], active.jerseyColor);
-                    tintedPreviewPreset = active;
-                }
-                int previewH = 30;
-                int previewW = Math.max(8,
-                        (int) Math.round(previewH * (double) tintedPreview.getWidth() / tintedPreview.getHeight()));
-                int previewX = boxX + (boxSize - previewW) / 2;
-                g.drawImage(tintedPreview, previewX, boxY + 3, previewW, previewH, null);
-            } else {
-                g.setColor(active.jerseyColor);
-                g.fillRect(boxX + 10, boxY + 10, 16, 16);
-            }
-
-            PixelFont.drawCentered(g, "< " + active.name + " >", VIRTUAL_WIDTH / 2, 116, 1, 1, Palette.BALL_YELLOW);
-            PixelFont.drawCentered(g, active.trait, VIRTUAL_WIDTH / 2, 129, 1, 1, Palette.TEXT_WHITE);
         }
 
         private void drawCreditsOverlay(Graphics2D g) {

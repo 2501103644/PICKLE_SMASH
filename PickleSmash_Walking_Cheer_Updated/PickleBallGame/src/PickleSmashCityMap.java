@@ -1448,7 +1448,7 @@ public class PickleSmashCityMap extends JPanel
                     "First things first, you've got to train. Coach taught me how to serve, dink, volley and smash. Trust me, I missed a lot at the start, so don't worry if you do too!"
             };
             case "npc_pink_athlete" -> new String[] {
-                    "Hi! I am Coach Crizy. Pickleball is easy to start and exciting to master.",
+                    "Hi! I am Coach Rie. Pickleball is easy to start and exciting to master.",
                     "Try to use short steps instead of crossing your feet while moving.",
                     "At the kitchen line, keep your paddle in front and wait calmly.",
                     "Passing shots should stay low. Dinks should stay soft and high over the net.",
