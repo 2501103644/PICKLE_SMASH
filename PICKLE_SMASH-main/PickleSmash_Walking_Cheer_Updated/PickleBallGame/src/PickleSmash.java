@@ -23,6 +23,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     // 0. CONSTANTS
     // ======================================================================
     static final int VW = 1280, VH = 720;
+    private static final double FEMALE_SERVE_ANIMATION_DURATION = 0.66;
+    static final int FEMALE_SERVE_FRAME_COUNT = 5;
 
     static final double HALF_LEN = 22, HALF_WID = 10, KITCHEN = 7, NET_H = 3.0;
 
@@ -129,6 +131,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         double x, y, walkCycle, swingTimer;
         boolean smashSwing, inKitchen;
         double aiTargetX, aiTargetY, aiServeTimer;
+        int direction;
         double baseSpeed = 15.5, sprintMult = 1.42;
     }
 
@@ -191,6 +194,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
     final Random rng = new Random();
     private final Runnable exitAction;
     private BarangayOpponentSprites barangayOpponentSprites;
+    private BufferedImage[][][] femalePlayerSprites;
+    private BufferedImage[] femaleServeFrames;
+    private double femaleServeAnimationTime;
 
     // ======================================================================
     // 3. SETUP
@@ -267,17 +273,24 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         repaint();
     }
 
+    void setPlayerAppearance(BufferedImage[][][] femaleSprites, BufferedImage[] serveFrames) {
+        if ((femaleSprites == null) != (serveFrames == null)) {
+            throw new IllegalArgumentException(
+                    "Female idle/walk sprites and serving frames must be supplied together.");
+        }
+        if (serveFrames != null && serveFrames.length != FEMALE_SERVE_FRAME_COUNT) {
+            throw new IllegalArgumentException(
+                    "The female serving animation must contain exactly "
+                            + FEMALE_SERVE_FRAME_COUNT + " frames.");
+        }
+        femalePlayerSprites = femaleSprites;
+        femaleServeFrames = serveFrames;
+        femaleServeAnimationTime = 0;
+        repaint();
+    }
+
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> {
-            JFrame f = new JFrame("PICKLE SMASH - Barangay Court Edition");
-            f.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            PickleSmash game = new PickleSmash();
-            f.setContentPane(game);
-            f.pack();
-            f.setLocationRelativeTo(null);
-            f.setVisible(true);
-            game.requestFocusInWindow();
-        });
+        Main.main(args);
     }
 
     // ======================================================================
@@ -482,6 +495,9 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
         sfx.paddleHit(false);
 
         if (who.equals("YOU")) {
+            if (femaleServeFrames != null) {
+                femaleServeAnimationTime = FEMALE_SERVE_ANIMATION_DURATION;
+            }
             ball.x = player.x + 0.9; ball.y = player.y; ball.z = 2.1;
             double aimAdjustY = (kUp() ? -1.4 : 0) + (kDown() ? 1.4 : 0);
             double targetX = 14.8 + (kRight() ? 2.8 : 0);
@@ -653,6 +669,7 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
             return;
         }
 
+        femaleServeAnimationTime = Math.max(0, femaleServeAnimationTime - dt);
         updatePlayer(dt);
         updateOpponentAI(dt);
         updateBallPhysics(dt);
@@ -677,6 +694,11 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         if (Math.abs(mx) > 0.01 || Math.abs(my) > 0.01) player.walkCycle += dt * (sprint ? 16 : 11);
         else player.walkCycle = 0;
+        if (Math.abs(mx) > Math.abs(my) && Math.abs(mx) > 0.01) {
+            player.direction = mx < 0 ? 2 : 3;
+        } else if (Math.abs(my) > 0.01) {
+            player.direction = my < 0 ? 1 : 0;
+        }
 
         player.inKitchen = checkKitchenViolation(player);
 
@@ -1450,7 +1472,8 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         fe(new Color(0, 0, 0, 107), pos.sx, pos.sy, 22 * s, 8 * s);
 
-        if (ch.swingTimer > 0 && (isPlayer || barangayOpponentSprites == null)) {
+        if (ch.swingTimer > 0 && (isPlayer || barangayOpponentSprites == null)
+                && !(isPlayer && femaleServeAnimationTime > 0)) {
             double dir = isPlayer ? 1 : -1;
             g.setColor(ch.smashSwing ? c("#facc15") : c("#38bdf8"));
             g.setStroke(new BasicStroke((float) (4 * s)));
@@ -1461,6 +1484,31 @@ public class PickleSmash extends JPanel implements KeyListener, MouseListener {
 
         if (!isPlayer && barangayOpponentSprites != null) {
             BufferedImage sprite = getBarangayOpponentFrame(ch);
+            double spriteHeight = 88 * s;
+            double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
+            g.drawImage(sprite,
+                    (int) Math.round(cx - spriteWidth / 2),
+                    (int) Math.round(cy - spriteHeight),
+                    (int) Math.round(spriteWidth),
+                    (int) Math.round(spriteHeight),
+                    null);
+            return;
+        }
+
+        if (isPlayer && femalePlayerSprites != null) {
+            BufferedImage sprite;
+            if (femaleServeAnimationTime > 0) {
+                int frame = Math.min(femaleServeFrames.length - 1,
+                        (int) ((FEMALE_SERVE_ANIMATION_DURATION - femaleServeAnimationTime)
+                                / (FEMALE_SERVE_ANIMATION_DURATION / femaleServeFrames.length)));
+                sprite = femaleServeFrames[Math.max(0, frame)];
+            } else if (ch.walkCycle > 0) {
+                BufferedImage[] frames = femalePlayerSprites[1][ch.direction];
+                int frame = (int) (ch.walkCycle / (Math.PI / 2)) % frames.length;
+                sprite = frames[frame];
+            } else {
+                sprite = femalePlayerSprites[0][ch.direction][0];
+            }
             double spriteHeight = 88 * s;
             double spriteWidth = spriteHeight * sprite.getWidth() / (double) sprite.getHeight();
             g.drawImage(sprite,

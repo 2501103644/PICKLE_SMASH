@@ -139,7 +139,7 @@ final class TrainingCourt {
     private final BufferedImage[] opponentReadyFrames;
     private final BufferedImage[] opponentSwingFrames;
     private final BufferedImage[] opponentSmashFrames;
-    private final BufferedImage[] playerServeFrames;
+    private BufferedImage[] playerServeFrames;
     private final BufferedImage[] opponentServeFrames;
     private final BufferedImage[][][] playerSprites;
     private final BufferedImage[] smashFrames;
@@ -204,6 +204,7 @@ final class TrainingCourt {
     private boolean moving;
     private boolean opponentMoving;
     private boolean musicEnabled = true;
+    private boolean femalePlayerSelected;
     private int hoveredPauseMenuOption = -1;
 
     private static final int NORMAL_HIT_FIRST_FRAME = 1;
@@ -279,6 +280,17 @@ final class TrainingCourt {
         }
         this.exitAction = exitAction;
         this.replacementMatch = new PickleSmash(true, exitAction, barangayOpponentIndex);
+    }
+
+    void setPlayerFemale(boolean female) {
+        femalePlayerSelected = female;
+        playerServeFrames = female
+                ? GameplayServeSprites.load(
+                        "femaleserving", PickleSmash.FEMALE_SERVE_FRAME_COUNT, true)
+                : GameplayServeSprites.load("player_serve");
+        replacementMatch.setPlayerAppearance(
+                female ? playerSprites : null,
+                female ? playerServeFrames : null);
     }
 
     boolean usesBarangayOpponentOne() {

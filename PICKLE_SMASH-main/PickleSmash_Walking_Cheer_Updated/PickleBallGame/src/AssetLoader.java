@@ -16,6 +16,7 @@ public final class AssetLoader {
 
     private static File cachedAssetsDir = null;
     private static boolean searchedAssetsDir = false;
+    private static List<File> cachedAssetDirectories;
 
     private AssetLoader() {}
 
@@ -25,10 +26,8 @@ public final class AssetLoader {
      */
     public static BufferedImage loadImage(String baseName) {
         String[] extensions = {".png", ".jpg", ".jpeg", ""};
-        File assetsDir = resolveAssetsDirectory();
 
-        // 1. Load from discovered assets directory
-        if (assetsDir != null) {
+        for (File assetsDir : getAssetDirectories()) {
             for (String ext : extensions) {
                 File candidate = new File(assetsDir, baseName + ext);
                 if (candidate.exists() && candidate.isFile()) {
@@ -44,7 +43,6 @@ public final class AssetLoader {
             }
         }
 
-        // 2. Fallback: check classpath resources (/assets/<name>.png or /<name>.png)
         for (String prefix : new String[]{"/assets/", "/"}) {
             for (String ext : extensions) {
                 try (InputStream is = AssetLoader.class.getResourceAsStream(prefix + baseName + ext)) {
@@ -62,6 +60,37 @@ public final class AssetLoader {
 
         System.err.println("[AssetLoader] Missing asset '" + baseName + "' (working dir: " + System.getProperty("user.dir") + ")");
         return null;
+    }
+
+    private static synchronized List<File> getAssetDirectories() {
+        if (cachedAssetDirectories != null) {
+            return cachedAssetDirectories;
+        }
+
+        Set<File> directories = new LinkedHashSet<>();
+        try {
+            File codeLocation = new File(
+                    AssetLoader.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                    .getAbsoluteFile();
+            addNearbyAssetDirectories(directories, codeLocation.isDirectory()
+                    ? codeLocation : codeLocation.getParentFile());
+        } catch (URISyntaxException | SecurityException ignored) {
+        }
+        addNearbyAssetDirectories(
+                directories, new File(System.getProperty("user.dir")).getAbsoluteFile());
+
+        cachedAssetDirectories = new ArrayList<>(directories);
+        return cachedAssetDirectories;
+    }
+
+    private static void addNearbyAssetDirectories(Set<File> directories, File start) {
+        File current = start;
+        for (int depth = 0; current != null && depth <= 5; depth++, current = current.getParentFile()) {
+            File candidate = new File(current, "assets");
+            if (candidate.isDirectory()) {
+                directories.add(candidate);
+            }
+        }
     }
 
     private static File resolveAssetsDirectory() {
@@ -103,6 +132,15 @@ public final class AssetLoader {
         for (String rel : relativeCandidates) {
             File dir = new File(userDir, rel);
             if (dir.exists() && dir.isDirectory()) {
+                cachedAssetsDir = dir;
+                return cachedAssetsDir;
+            }
+        }
+
+        // Projects nested below their asset root (for example PickleBallGame/src or bin).
+        for (File ancestor = userDir.getParentFile(); ancestor != null; ancestor = ancestor.getParentFile()) {
+            File dir = new File(ancestor, "assets");
+            if (dir.isDirectory()) {
                 cachedAssetsDir = dir;
                 return cachedAssetsDir;
             }

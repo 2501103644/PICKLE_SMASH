@@ -1132,6 +1132,7 @@ public class PickleBallHomeScreen extends JFrame {
             PickleSmashCityMap cityMap = new PickleSmashCityMap(
                     hoverSound, clickSound, mapBackgroundMusic, matchBackgroundMusic, soundFxVolume);
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
+            cityMap.setPlayerFemale(playerGender == Gender.FEMALE);
             cityMap.setPlayerProfileName(playerUsername);
             cityMap.setExitAction(() -> {
                 cityMap.stop();

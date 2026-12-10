@@ -1108,6 +1108,7 @@ public class PickleBallHomeScreen extends JFrame {
             PickleBallHomeScreen owner = (PickleBallHomeScreen) SwingUtilities.getWindowAncestor(this);
             PickleSmashCityMap cityMap = new PickleSmashCityMap();
             cityMap.setPlayerJerseyColor(avatarMenu.getCurrent().jerseyColor);
+            cityMap.setPlayerFemale(playerGender == Gender.FEMALE);
             cityMap.setPlayerProfileName(playerUsername);
             cityMap.setExitAction(() -> {
                 cityMap.stop();

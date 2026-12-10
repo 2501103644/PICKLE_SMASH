@@ -58,6 +58,8 @@ This is the current Home Screen development build. It keeps the menu visible whi
 - `assets/smash animation.png` — eight-frame smash animation used for Training Court attacks.
 - `assets/gameplay_ball_animation.png` — supplied eight-frame flight animation and impact effect for the Training Court ball.
 - `assets/player_serve.png` — five-frame red player serve animation used during actual matches; `assets/opponent_serve.png` remains the blue opponent's six-frame serve animation.
+- `assets/femaleserving.png` — five-frame female player serve animation used when the female character is selected.
+- `assets/femaleswing.png` — eight-frame female swing and smash poses assigned to normal hits and powerful smashes.
 - `assets/spritesheet.png` — original idle, ready, swing, and ball frames.
 - `assets/walk_red_0.png` to `walk_red_3.png` — red player walking cycle.
 - `assets/walk_blue_0.png` to `walk_blue_3.png` — blue player walking cycle.
