@@ -484,6 +484,10 @@ final class TrainingCourt {
     }
 
     void update(double dt, int width, int height) {
+        if (state == State.TUTORIAL) {
+            opponentIdleAnimationTime += dt;
+            return;
+        }
         if (state != State.ACTIVE) return;
         replacementMatch.update(dt);
     }

@@ -10,6 +10,7 @@ public final class ProgressionSystemTest {
         verifiesExperienceLevelThresholds();
         verifiesOrderedProgressAndFirstVictoryRewards();
         verifiesSaveLoadAndCorruptSaveRecovery();
+        verifiesLegacyTrainingSaveLoadsUnderSingleOpponentRule();
         System.out.println("ProgressionSystemTest passed.");
     }
 
@@ -21,6 +22,23 @@ public final class ProgressionSystemTest {
             require(progress.getPlayerLevel() == i + 1,
                     "Incorrect player level at EXP threshold " + thresholds[i]);
         }
+        PlayerProgress.ExperienceProgress afterTraining =
+                PlayerProgress.getExperienceProgressAt(100);
+        require(afterTraining.playerLevel == 2
+                        && afterTraining.experienceIntoLevel == 0
+                        && afterTraining.experienceRequiredForNextLevel == 150,
+                "The EXP bar should reset at a level threshold.");
+        PlayerProgress.ExperienceProgress withinLevel =
+                PlayerProgress.getExperienceProgressAt(125);
+        require(withinLevel.playerLevel == 2
+                        && withinLevel.experienceIntoLevel == 25
+                        && withinLevel.experienceRequiredForNextLevel == 150,
+                "The EXP bar should show progress within the current level.");
+        PlayerProgress.ExperienceProgress maxLevel =
+                PlayerProgress.getExperienceProgressAt(3_200);
+        require(maxLevel.playerLevel == 10
+                        && maxLevel.experienceRequiredForNextLevel == 0,
+                "The EXP bar should represent the existing max level.");
         require(progress.getExperienceUntilNextLevel() == 0,
                 "Max-level players should not have a next-level requirement.");
     }
@@ -29,22 +47,30 @@ public final class ProgressionSystemTest {
         PlayerProgress progress = new PlayerProgress();
         require(progress.isLevelUnlocked(GameLevel.TRAINING), "Training should start unlocked.");
         require(!progress.isLevelUnlocked(GameLevel.BARANGAY), "Barangay should start locked.");
+        require(!progress.isLevelUnlocked(GameLevel.CITY),
+                "City should remain locked until Barangay is complete.");
+        require(!progress.isOpponentUnlocked(GameLevel.CITY, 1),
+                "The first City opponent should start locked.");
+        require(!progress.isOpponentUnlocked(GameLevel.PROVINCIAL, 1),
+                "The first Provincial opponent should start locked.");
+        require(GameLevel.TRAINING.getOpponentCount() == 1,
+                "Training should contain only one opponent.");
         require(progress.isOpponentUnlocked(GameLevel.TRAINING, 1),
-                "Only the first Training opponent should start unlocked.");
-        require(!progress.isOpponentUnlocked(GameLevel.TRAINING, 2),
-                "Training opponent two should start locked.");
+                "The single Training opponent should start unlocked.");
 
         PlayerProgress.VictoryResult loss =
-                progress.recordMatchResult(GameLevel.TRAINING, 2, false);
+                progress.recordMatchResult(GameLevel.TRAINING, 1, false);
         require(!loss.won && loss.coinsEarned == 0 && loss.experienceEarned == 0,
                 "Losses must not earn rewards.");
-        require(!progress.isOpponentUnlocked(GameLevel.TRAINING, 2),
-                "A loss must not unlock an opponent.");
+        require(loss.newlyUnlockedOpponentName == null,
+                "A loss must not report an opponent unlock.");
+        require(!progress.isLevelUnlocked(GameLevel.BARANGAY),
+                "Losing the Training match must not unlock Barangay.");
 
         long expectedCoins = 0;
         long expectedExperience = 0;
         for (GameLevel level : GameLevel.values()) {
-            for (int opponent = 1; opponent <= 3; opponent++) {
+            for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 require(progress.isOpponentUnlocked(level, opponent),
                         "Opponent should unlock in order: " + level + " " + opponent);
                 PlayerProgress.VictoryResult first =
@@ -56,8 +82,19 @@ public final class ProgressionSystemTest {
                         "Unexpected coin reward for " + level);
                 require(first.experienceEarned == level.getExperienceReward(),
                         "Unexpected EXP reward for " + level);
+                String expectedUnlockedOpponent = opponent < level.getOpponentCount()
+                        ? level.getOpponent(opponent + 1).getName()
+                        : level.getNextLevel() == null
+                                ? null : level.getNextLevel().getOpponent(1).getName();
+                require(java.util.Objects.equals(
+                                first.newlyUnlockedOpponentName, expectedUnlockedOpponent),
+                        "A first win should report only the opponent it actually unlocked.");
                 if (level == GameLevel.TRAINING && opponent == 1) {
                     require(first.didLevelUp(), "Training's first victory should level up the player.");
+                }
+                if (level == GameLevel.CITY && opponent == 2) {
+                    require(!first.didLevelUp(),
+                            "A normal victory should not report a level-up without crossing a threshold.");
                 }
 
                 PlayerProgress.VictoryResult replay =
@@ -65,20 +102,40 @@ public final class ProgressionSystemTest {
                 require(!replay.firstVictory && replay.coinsEarned == 0
                                 && replay.experienceEarned == 0,
                         "Replays must not duplicate first-win rewards.");
+                require(replay.newlyUnlockedOpponentName == null,
+                        "Replays must not report a newly unlocked opponent.");
                 require(progress.isOpponentDefeated(level, opponent),
                         "First victory should mark opponent completed.");
             }
-            require(progress.isLevelCompleted(level), "All three victories should complete level.");
+            require(progress.isLevelCompleted(level),
+                    "All opponents should complete the level: " + level);
             GameLevel next = level.getNextLevel();
             if (next != null) {
                 require(progress.isLevelUnlocked(next),
                         "Completing a level should unlock the next one.");
             }
+            if (level == GameLevel.TRAINING) {
+                require(progress.isOpponentUnlocked(GameLevel.BARANGAY, 1),
+                        "Winning the single Training opponent should unlock Barangay opponent one.");
+                require(!progress.isOpponentUnlocked(GameLevel.BARANGAY, 2),
+                        "Barangay opponent two should remain locked until opponent one is defeated.");
+                require(!progress.isOpponentUnlocked(GameLevel.CITY, 1),
+                        "City opponent one should remain locked until Barangay is complete.");
+            }
+            if (level == GameLevel.BARANGAY) {
+                require(progress.isOpponentUnlocked(GameLevel.CITY, 1),
+                        "Completing Barangay should unlock City opponent one.");
+                require(!progress.isOpponentUnlocked(GameLevel.PROVINCIAL, 1),
+                        "Provincial opponent one should remain locked until City is complete.");
+            }
         }
 
         require(progress.getCoins() == expectedCoins, "Unexpected total coins.");
         require(progress.getTotalExperience() == expectedExperience, "Unexpected total EXP.");
-        require(progress.getPlayerLevel() == 10, "EXP thresholds should cap the player at level 10.");
+        require(expectedExperience == 3_100,
+                "The configured rewards should total 3,100 EXP with one Training opponent.");
+        require(progress.getPlayerLevel() == 9,
+                "Configured rewards with one Training opponent should reach player level 9.");
         require(progress.isProvincialChampion(), "Final Provincial victory should be championship.");
     }
 
@@ -96,8 +153,9 @@ public final class ProgressionSystemTest {
                     "Save/load should preserve wallet and EXP.");
             require(loaded.isOpponentDefeated(GameLevel.TRAINING, 1),
                     "Save/load should preserve opponent completion.");
-            require(loaded.isOpponentUnlocked(GameLevel.TRAINING, 2),
-                    "Save/load should preserve opponent unlock state.");
+            require(loaded.isLevelUnlocked(GameLevel.BARANGAY)
+                            && loaded.isOpponentUnlocked(GameLevel.BARANGAY, 1),
+                    "Save/load should preserve the Barangay unlock after Training victory.");
             PlayerProgress.VictoryResult replay =
                     loaded.recordMatchResult(GameLevel.TRAINING, 1, true);
             require(!replay.firstVictory && replay.coinsEarned == 0
@@ -111,6 +169,35 @@ public final class ProgressionSystemTest {
             require(recovered.isLevelUnlocked(GameLevel.TRAINING)
                             && !recovered.isLevelUnlocked(GameLevel.BARANGAY),
                     "Corrupt-save recovery should restore safe default unlocks.");
+        } finally {
+            Files.deleteIfExists(saveFile);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void verifiesLegacyTrainingSaveLoadsUnderSingleOpponentRule()
+            throws IOException {
+        Path directory = Files.createTempDirectory("pickle-smash-legacy-progress-test");
+        Path saveFile = directory.resolve("progress.properties");
+        try {
+            StringBuilder legacySave = new StringBuilder(
+                    "version=1\ncoins=50\nexperience=100\n");
+            for (GameLevel level : GameLevel.values()) {
+                for (int opponent = 1; opponent <= 3; opponent++) {
+                    boolean defeated = level == GameLevel.TRAINING && opponent == 1;
+                    legacySave.append("defeated.")
+                            .append(level.name().toLowerCase())
+                            .append('.').append(opponent)
+                            .append('=').append(defeated).append('\n');
+                }
+            }
+            Files.writeString(saveFile, legacySave.toString());
+
+            PlayerProgress loaded = new ProgressSaveManager(saveFile).load();
+            require(loaded.isLevelCompleted(GameLevel.TRAINING),
+                    "The former Training win should complete one-opponent Training.");
+            require(loaded.isOpponentUnlocked(GameLevel.BARANGAY, 1),
+                    "Legacy saves should unlock the first Barangay opponent after Training.");
         } finally {
             Files.deleteIfExists(saveFile);
             Files.deleteIfExists(directory);

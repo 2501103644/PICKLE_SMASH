@@ -6,9 +6,9 @@ This is the current Home Screen development build. It keeps the menu visible whi
 
 - Home Screen menu: PLAY, AVATAR, SETTINGS, CREDITS, and EXIT.
 - Settings screen: adjust button and match sound effects, plus background music volume.
-- Four-level progression: Training, Barangay, City, and Provincial, with three sequential opponents per level. Winning unlocks the next opponent and completing all three unlocks the next level.
+- Four-level progression: Training has one opponent; Barangay, City, and Provincial each have three sequential opponents. Winning Training unlocks Barangay opponent one; completing a three-opponent level unlocks the next level.
 - First-time victories award level-based coins and EXP. Player level, opponent completions, coins, and EXP persist in `%USERPROFILE%\.pickle-smash\player-progress.properties`; replays do not duplicate rewards.
-- Level selection shows all four levels, completion progress, opponent status, difficulty, and rewards. Match results include victory/defeat rewards, level-up progress, and the Provincial Champion finale.
+- Level selection shows the chosen level's completion progress, opponent status, difficulty, and rewards. Match results include victory/defeat rewards, level-up progress, and the Provincial Champion finale.
 - Stadium Rock Rally loops on the Home Screen; Map Tropical Groove loops on the City & Town Map. The Background Music setting adjusts both tracks.
 - Bubble Pop plays once when hovering over interactive buttons throughout the game; the sound-effects slider controls its volume.
 - Retro Click plays when activating interactive buttons throughout the game.

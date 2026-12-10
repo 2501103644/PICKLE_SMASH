@@ -54,7 +54,7 @@ final class ProgressSaveManager {
         properties.setProperty("coins", Long.toString(progress.getCoins()));
         properties.setProperty("experience", Long.toString(progress.getTotalExperience()));
         for (GameLevel level : GameLevel.values()) {
-            for (int opponent = 1; opponent <= 3; opponent++) {
+            for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 properties.setProperty(
                         opponentKey(level, opponent),
                         Boolean.toString(progress.isOpponentDefeated(level, opponent)));
@@ -91,7 +91,7 @@ final class ProgressSaveManager {
         progress.setCoins(parseNonNegativeLong(properties, "coins"));
         progress.setTotalExperience(parseNonNegativeLong(properties, "experience"));
         for (GameLevel level : GameLevel.values()) {
-            for (int opponent = 1; opponent <= 3; opponent++) {
+            for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
                 String key = opponentKey(level, opponent);
                 String stored = properties.getProperty(key);
                 if (!"true".equals(stored) && !"false".equals(stored)) {
@@ -101,11 +101,13 @@ final class ProgressSaveManager {
             }
         }
         for (GameLevel level : GameLevel.values()) {
-            if ((progress.isOpponentDefeated(level, 2)
-                    && !progress.isOpponentDefeated(level, 1))
-                    || (progress.isOpponentDefeated(level, 3)
-                            && !progress.isOpponentDefeated(level, 2))) {
-                throw new IllegalArgumentException("Opponent completions are out of order.");
+            boolean foundIncompleteOpponent = false;
+            for (int opponent = 1; opponent <= level.getOpponentCount(); opponent++) {
+                boolean defeated = progress.isOpponentDefeated(level, opponent);
+                if (foundIncompleteOpponent && defeated) {
+                    throw new IllegalArgumentException("Opponent completions are out of order.");
+                }
+                foundIncompleteOpponent |= !defeated;
             }
             if (level != GameLevel.TRAINING
                     && !progress.isLevelCompleted(GameLevel.values()[level.ordinal() - 1])

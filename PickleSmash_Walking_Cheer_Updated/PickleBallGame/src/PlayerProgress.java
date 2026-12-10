@@ -13,7 +13,7 @@ final class PlayerProgress {
 
     PlayerProgress() {
         for (GameLevel level : GameLevel.values()) {
-            defeatedOpponents.put(level, new boolean[3]);
+            defeatedOpponents.put(level, new boolean[level.getOpponentCount()]);
         }
     }
 
@@ -26,6 +26,13 @@ final class PlayerProgress {
     }
 
     int getPlayerLevel() {
+        return getExperienceProgressAt(totalExperience).playerLevel;
+    }
+
+    static ExperienceProgress getExperienceProgressAt(long totalExperience) {
+        if (totalExperience < 0) {
+            throw new IllegalArgumentException("Experience cannot be negative.");
+        }
         int level = 1;
         for (int i = 1; i < LEVEL_THRESHOLDS.length; i++) {
             if (totalExperience < LEVEL_THRESHOLDS[i]) {
@@ -33,17 +40,19 @@ final class PlayerProgress {
             }
             level = i + 1;
         }
-        return level;
+        long experienceIntoLevel = totalExperience - LEVEL_THRESHOLDS[level - 1];
+        long experienceRequiredForNextLevel = level == LEVEL_THRESHOLDS.length
+                ? 0 : LEVEL_THRESHOLDS[level] - LEVEL_THRESHOLDS[level - 1];
+        return new ExperienceProgress(level, experienceIntoLevel,
+                experienceRequiredForNextLevel);
     }
 
     long getExperienceIntoLevel() {
-        return totalExperience - LEVEL_THRESHOLDS[getPlayerLevel() - 1];
+        return getExperienceProgressAt(totalExperience).experienceIntoLevel;
     }
 
     long getExperienceRequiredForNextLevel() {
-        int playerLevel = getPlayerLevel();
-        return playerLevel == LEVEL_THRESHOLDS.length
-                ? 0 : LEVEL_THRESHOLDS[playerLevel] - LEVEL_THRESHOLDS[playerLevel - 1];
+        return getExperienceProgressAt(totalExperience).experienceRequiredForNextLevel;
     }
 
     long getExperienceUntilNextLevel() {
@@ -63,7 +72,7 @@ final class PlayerProgress {
     }
 
     boolean isLevelCompleted(GameLevel level) {
-        return getCompletedOpponentCount(level) == 3;
+        return getCompletedOpponentCount(level) == level.getOpponentCount();
     }
 
     boolean isLevelUnlocked(GameLevel level) {
@@ -74,12 +83,12 @@ final class PlayerProgress {
     }
 
     boolean isOpponentDefeated(GameLevel level, int opponentIndex) {
-        validateOpponentIndex(opponentIndex);
+        validateOpponentIndex(level, opponentIndex);
         return defeatedOpponents.get(level)[opponentIndex - 1];
     }
 
     boolean isOpponentUnlocked(GameLevel level, int opponentIndex) {
-        validateOpponentIndex(opponentIndex);
+        validateOpponentIndex(level, opponentIndex);
         if (!isLevelUnlocked(level)) {
             return false;
         }
@@ -104,18 +113,18 @@ final class PlayerProgress {
     }
 
     VictoryResult recordMatchResult(GameLevel level, int opponentIndex, boolean won) {
-        validateOpponentIndex(opponentIndex);
+        validateOpponentIndex(level, opponentIndex);
         int previousPlayerLevel = getPlayerLevel();
         if (!won) {
             return new VictoryResult(false, false, 0, 0, previousPlayerLevel,
-                    previousPlayerLevel, false, false);
+                    previousPlayerLevel, false, false, null);
         }
 
         if (!isOpponentUnlocked(level, opponentIndex)
                 || isOpponentDefeated(level, opponentIndex)) {
             return new VictoryResult(true, false, 0, 0, previousPlayerLevel,
                     previousPlayerLevel, isLevelCompleted(level),
-                    level == GameLevel.PROVINCIAL && isProvincialChampion());
+                    level == GameLevel.PROVINCIAL && isProvincialChampion(), null);
         }
 
         defeatedOpponents.get(level)[opponentIndex - 1] = true;
@@ -123,9 +132,28 @@ final class PlayerProgress {
         totalExperience = Math.addExact(totalExperience, level.getExperienceReward());
         int currentPlayerLevel = getPlayerLevel();
         boolean levelCompleted = isLevelCompleted(level);
+        String newlyUnlockedOpponentName = getNewlyUnlockedOpponentName(level, opponentIndex);
         return new VictoryResult(true, true, level.getCoinReward(),
                 level.getExperienceReward(), previousPlayerLevel, currentPlayerLevel,
-                levelCompleted, level == GameLevel.PROVINCIAL && levelCompleted);
+                levelCompleted, level == GameLevel.PROVINCIAL && levelCompleted,
+                newlyUnlockedOpponentName);
+    }
+
+    private String getNewlyUnlockedOpponentName(GameLevel level, int opponentIndex) {
+        int nextOpponentIndex = opponentIndex + 1;
+        if (nextOpponentIndex <= level.getOpponentCount()
+                && isOpponentUnlocked(level, nextOpponentIndex)
+                && !isOpponentDefeated(level, nextOpponentIndex)) {
+            return level.getOpponent(nextOpponentIndex).getName();
+        }
+
+        GameLevel nextLevel = level.getNextLevel();
+        if (nextLevel != null && isLevelUnlocked(nextLevel)
+                && isOpponentUnlocked(nextLevel, 1)
+                && !isOpponentDefeated(nextLevel, 1)) {
+            return nextLevel.getOpponent(1).getName();
+        }
+        return null;
     }
 
     void setCoins(long coins) {
@@ -143,13 +171,18 @@ final class PlayerProgress {
     }
 
     void setOpponentDefeated(GameLevel level, int opponentIndex, boolean defeated) {
-        validateOpponentIndex(opponentIndex);
+        validateOpponentIndex(level, opponentIndex);
         defeatedOpponents.get(level)[opponentIndex - 1] = defeated;
     }
 
-    private static void validateOpponentIndex(int opponentIndex) {
-        if (opponentIndex < 1 || opponentIndex > 3) {
-            throw new IllegalArgumentException("Opponent index must be between 1 and 3.");
+    private static void validateOpponentIndex(GameLevel level, int opponentIndex) {
+        if (level == null) {
+            throw new IllegalArgumentException("A game level is required.");
+        }
+        if (opponentIndex < 1 || opponentIndex > level.getOpponentCount()) {
+            throw new IllegalArgumentException(
+                    "Opponent index must be between 1 and " + level.getOpponentCount()
+                            + " for " + level.getDisplayName() + ".");
         }
     }
 
@@ -162,10 +195,12 @@ final class PlayerProgress {
         final int currentPlayerLevel;
         final boolean levelCompleted;
         final boolean provincialChampion;
+        final String newlyUnlockedOpponentName;
 
         VictoryResult(boolean won, boolean firstVictory, int coinsEarned,
                 int experienceEarned, int previousPlayerLevel, int currentPlayerLevel,
-                boolean levelCompleted, boolean provincialChampion) {
+                boolean levelCompleted, boolean provincialChampion,
+                String newlyUnlockedOpponentName) {
             this.won = won;
             this.firstVictory = firstVictory;
             this.coinsEarned = coinsEarned;
@@ -174,10 +209,24 @@ final class PlayerProgress {
             this.currentPlayerLevel = currentPlayerLevel;
             this.levelCompleted = levelCompleted;
             this.provincialChampion = provincialChampion;
+            this.newlyUnlockedOpponentName = newlyUnlockedOpponentName;
         }
 
         boolean didLevelUp() {
             return currentPlayerLevel > previousPlayerLevel;
+        }
+    }
+
+    static final class ExperienceProgress {
+        final int playerLevel;
+        final long experienceIntoLevel;
+        final long experienceRequiredForNextLevel;
+
+        ExperienceProgress(int playerLevel, long experienceIntoLevel,
+                long experienceRequiredForNextLevel) {
+            this.playerLevel = playerLevel;
+            this.experienceIntoLevel = experienceIntoLevel;
+            this.experienceRequiredForNextLevel = experienceRequiredForNextLevel;
         }
     }
 }

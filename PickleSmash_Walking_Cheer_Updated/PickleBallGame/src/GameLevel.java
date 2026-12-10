@@ -3,10 +3,7 @@ import java.util.List;
 enum GameLevel {
     TRAINING(
             "TRAINING", "trainingcourt", 50, 100,
-            List.of(
-                    new Opponent(1, "BEGINNER OPPONENT", "BEGINNER"),
-                    new Opponent(2, "PRACTICE CHAMPION", "INTERMEDIATE"),
-                    new Opponent(3, "TRAINING MASTER", "ADVANCED"))),
+            List.of(new Opponent(1, "BEGINNER OPPONENT", "BEGINNER"))),
     BARANGAY(
             "BARANGAY LEVEL", "barangay_court", 100, 200,
             List.of(
@@ -61,9 +58,14 @@ enum GameLevel {
         return opponents;
     }
 
+    int getOpponentCount() {
+        return opponents.size();
+    }
+
     Opponent getOpponent(int index) {
         if (index < 1 || index > opponents.size()) {
-            throw new IllegalArgumentException("Opponent index must be between 1 and 3.");
+            throw new IllegalArgumentException(
+                    "Opponent index must be between 1 and " + opponents.size() + ".");
         }
         return opponents.get(index - 1);
     }
