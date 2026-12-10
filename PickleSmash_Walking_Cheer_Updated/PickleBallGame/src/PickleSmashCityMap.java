@@ -3494,7 +3494,7 @@ public class PickleSmashCityMap extends JPanel
         }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialogueSkipButtonBounds.contains(e.getPoint())) {
-            closeDialogue();
+            playFromNpcDialogue();
             return;
         }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
@@ -3504,22 +3504,7 @@ public class PickleSmashCityMap extends JPanel
         }
         if (SwingUtilities.isLeftMouseButton(e) && activeDialogue != null
                 && dialoguePlayButtonBounds.contains(e.getPoint())) {
-            String backgroundAssetName = getTrainingCourtBackgroundAsset(activeDialogue);
-            int levelRow = getLevelSelectionRow(activeDialogue);
-            if (backgroundAssetName != null && levelRow >= 0) {
-                if (levelRow == GameLevel.TRAINING.ordinal()) {
-                    enterTrainingCourt(
-                            GameLevel.TRAINING,
-                            playerProgress.getNextOpponentIndex(GameLevel.TRAINING));
-                } else {
-                    selectLevel(levelRow);
-                    enterLevelSelection();
-                }
-            } else if (backgroundAssetName != null) {
-                enterTrainingCourt(backgroundAssetName);
-            } else {
-                closeDialogue();
-            }
+            playFromNpcDialogue();
             return;
         }
         if (SwingUtilities.isLeftMouseButton(e)
@@ -3531,6 +3516,25 @@ public class PickleSmashCityMap extends JPanel
             isDraggingCam = true;
             lastMouseX = e.getX();
             lastMouseY = e.getY();
+        }
+    }
+
+    private void playFromNpcDialogue() {
+        String backgroundAssetName = getTrainingCourtBackgroundAsset(activeDialogue);
+        int levelRow = getLevelSelectionRow(activeDialogue);
+        if (backgroundAssetName != null && levelRow >= 0) {
+            if (levelRow == GameLevel.TRAINING.ordinal()) {
+                enterTrainingCourt(
+                        GameLevel.TRAINING,
+                        playerProgress.getNextOpponentIndex(GameLevel.TRAINING));
+            } else {
+                selectLevel(levelRow);
+                enterLevelSelection();
+            }
+        } else if (backgroundAssetName != null) {
+            enterTrainingCourt(backgroundAssetName);
+        } else {
+            closeDialogue();
         }
     }
 

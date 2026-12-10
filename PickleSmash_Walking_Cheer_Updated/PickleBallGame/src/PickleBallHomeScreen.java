@@ -139,7 +139,6 @@ public class PickleBallHomeScreen extends JFrame {
     }
 
     enum GameState {
-        INTRO,
         LOADING,
         USERNAME,
         GENDER,
@@ -990,6 +989,7 @@ public class PickleBallHomeScreen extends JFrame {
         private final Rectangle usernameContinueHitbox = new Rectangle(116, 112, 88, 20);
 
         private BufferedImage courtBackground;
+        private BufferedImage[] loadingNpcFrames;
         private BufferedImage tintedPreview;
         private AvatarPreset tintedPreviewPreset;
         private BufferedImage[] leftPreviewFrames;
@@ -997,7 +997,7 @@ public class PickleBallHomeScreen extends JFrame {
         private CourtPlayer rightPlayer;
         private RallyPickleball rallyBall;
 
-        private GameState currentState = GameState.INTRO;
+        private GameState currentState = GameState.LOADING;
         private String playerUsername = "";
         private boolean usernameValidationError;
         private double usernameValidationErrorTimer;
@@ -1050,6 +1050,7 @@ public class PickleBallHomeScreen extends JFrame {
 
         private void loadAssetsAndEntities() {
             courtBackground = AssetLoader.loadImage("court_background");
+            loadingNpcFrames = loadLoadingNpcFrames();
 
             BufferedImage rawSheet = AssetLoader.loadImage("spritesheet");
             BufferedImage cleanSheet = AssetLoader.stripWhiteBackground(rawSheet, 22);
@@ -1104,6 +1105,29 @@ public class PickleBallHomeScreen extends JFrame {
             worldEntities.add(rallyBall);
             worldEntities.add(leftPlayer);
             worldEntities.add(rightPlayer);
+        }
+
+        private BufferedImage[] loadLoadingNpcFrames() {
+            BufferedImage sheet = AssetLoader.loadImage("loading_runner_sheet");
+            if (sheet == null) {
+                return null;
+            }
+
+            BufferedImage[] frames = new BufferedImage[6];
+            for (int i = 0; i < frames.length; i++) {
+                int x = i * sheet.getWidth() / frames.length;
+                int nextX = (i + 1) * sheet.getWidth() / frames.length;
+                BufferedImage cell = sheet.getSubimage(x, 0, nextX - x, sheet.getHeight());
+                BufferedImage transparentCell =
+                        OpponentIdleSprites.removeConnectedCheckerboard(cell, 175);
+                BufferedImage[][] extracted = AssetLoader.extractSpriteGrid(transparentCell, 1, 1);
+                if (extracted == null) {
+                    throw new IllegalStateException(
+                            "Could not extract running NPC frame " + (i + 1) + ".");
+                }
+                frames[i] = extracted[0][0];
+            }
+            return frames;
         }
 
         private BufferedImage[] loadWalkFrames(String color) {
@@ -1178,12 +1202,6 @@ public class PickleBallHomeScreen extends JFrame {
                 public void keyPressed(KeyEvent e) {
                     int code = e.getKeyCode();
 
-                    if (currentState == GameState.INTRO) {
-                        clickSound.play();
-                        beginLoading();
-                        repaint();
-                        return;
-                    }
                     if (currentState == GameState.LOADING) {
                         return;
                     }
@@ -1399,15 +1417,7 @@ public class PickleBallHomeScreen extends JFrame {
                     int vy = e.getY() / SCALE;
                     int vx = e.getX() / SCALE;
 
-                    if (currentState == GameState.INTRO) {
-                        clickSound.play();
-                        beginLoading();
-                        repaint();
-                        return;
-                    }
-
                     if (currentState == GameState.LOADING) {
-                        repaint();
                         return;
                     }
 
@@ -1708,7 +1718,6 @@ public class PickleBallHomeScreen extends JFrame {
 
             // 4. Active Screen UI
             switch (currentState) {
-                case INTRO -> drawIntroOverlay(g2);
                 case LOADING -> drawLoadingOverlay(g2);
                 case USERNAME -> drawUsernameOverlay(g2);
                 case GENDER -> drawGenderOverlay(g2);
@@ -1920,8 +1929,9 @@ public class PickleBallHomeScreen extends JFrame {
             PixelFont.drawCentered(g, display, x + (w / 2), textY, 1, 1, textColor);
         }
 
-        private void drawIntroOverlay(Graphics2D g) {
-            drawModalFrame(g, "", "CLICK ANYWHERE OR PRESS ANY KEY");
+        private void drawWelcomeOverlay(Graphics2D g) {
+            double progress = Math.min(1.0, loadingElapsed / LOADING_DURATION_SECONDS);
+            drawModalFrame(g, "", "LOADING... " + (int) Math.round(progress * 100) + "%");
             PixelFont.drawCentered(
                     g,
                     "WELCOME TO",
@@ -1946,46 +1956,46 @@ public class PickleBallHomeScreen extends JFrame {
                     1,
                     1,
                     Palette.TEXT_WHITE);
-        }
-
-        private void beginLoading() {
-            loadingElapsed = 0;
-            currentState = GameState.LOADING;
+            drawLoadingProgress(g, progress);
         }
 
         private void drawLoadingOverlay(Graphics2D g) {
-            drawModalFrame(g, "LOADING", "PLEASE WAIT...");
+            drawWelcomeOverlay(g);
+        }
 
+        private void drawLoadingProgress(Graphics2D g, double progress) {
             int barX = 76;
-            int barY = 103;
+            int barY = 132;
             int barWidth = 168;
-            int barHeight = 12;
-            double progress = Math.min(1.0, loadingElapsed / LOADING_DURATION_SECONDS);
+            int barHeight = 16;
             int filledWidth = (int) Math.round((barWidth - 4) * progress);
 
             g.setColor(Palette.BTN_OUTLINE);
             g.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
             g.setColor(Palette.BTN_IDLE_BG);
             g.fillRect(barX, barY, barWidth, barHeight);
-            g.setColor(Palette.GOLD_TRIM);
-            g.drawRect(barX, barY, barWidth - 1, barHeight - 1);
             if (filledWidth > 0) {
                 g.setColor(Palette.BALL_YELLOW);
                 g.fillRect(barX + 2, barY + 2, filledWidth, barHeight - 4);
-
-                int runnerX = barX + 2
-                        + (int) ((pulseTimer * 72) % Math.max(1, filledWidth));
-                g.setColor(Palette.TEXT_WHITE);
-                g.fillRect(runnerX, barY + 2, Math.min(3, barX + barWidth - runnerX), barHeight - 4);
             }
-            PixelFont.drawCentered(
-                    g,
-                    (int) Math.round(progress * 100) + "%",
-                    VIRTUAL_WIDTH / 2,
-                    barY + 20,
-                    1,
-                    1,
-                    Palette.TEXT_WHITE);
+            if (loadingNpcFrames != null && loadingNpcFrames.length > 0) {
+                int runnerHeight = 12;
+                int frameIndex = (int) (pulseTimer * 12.0) % loadingNpcFrames.length;
+                BufferedImage frame = loadingNpcFrames[frameIndex];
+                int runnerWidth = Math.max(1,
+                        (int) Math.round(frame.getWidth() * (runnerHeight / (double) frame.getHeight())));
+                int minRunnerX = barX + 2;
+                int maxRunnerX = barX + barWidth - 2 - runnerWidth;
+                int progressEdgeX = barX + 2 + filledWidth - runnerWidth / 2;
+                int runnerX = Math.max(minRunnerX, Math.min(maxRunnerX, progressEdgeX));
+                int runnerY = barY + (barHeight - runnerHeight) / 2;
+                Graphics2D runnerGraphics = (Graphics2D) g.create();
+                runnerGraphics.setClip(44, 52, VIRTUAL_WIDTH - 88, 112);
+                runnerGraphics.drawImage(frame, runnerX, runnerY, runnerWidth, runnerHeight, null);
+                runnerGraphics.dispose();
+            }
+            g.setColor(Palette.GOLD_TRIM);
+            g.drawRect(barX, barY, barWidth - 1, barHeight - 1);
         }
 
         private void drawGenderOverlay(Graphics2D g) {
