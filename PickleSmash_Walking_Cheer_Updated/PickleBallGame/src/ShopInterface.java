@@ -2,46 +2,73 @@ import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Point2D;
+import java.awt.image.BufferedImage;
 import javax.swing.*;
 
 /** Character shop. Drawn on a 960x540 canvas that scales to fit any window size. */
 public class ShopInterface extends JPanel {
     private static final int W = 960, H = 540;
-    private static final Color INK = new Color(0x14213D), COURT = new Color(0x1F5F8B),
-            GRASS = new Color(0x2E8B57), BALL = new Color(0xD9F24B),
-            CHALK = new Color(0xF4F7F2), CORAL = new Color(0xE4572E), GREY = new Color(0x7D8597);
+    private static final Color INK = new Color(0x101A35);
+    private static final Color BACKGROUND = new Color(0x11182D);
+    private static final Color PANEL = new Color(0x151F42);
+    private static final Color CARD = new Color(0x263A70);
+    private static final Color RED = new Color(0xD9362B);
+    private static final Color GOLD = new Color(0xFFC928);
+    private static final Color GREEN = new Color(0x218452);
+    private static final Color GREEN_BRIGHT = new Color(0x49D18A);
+    private static final Color CHALK = new Color(0xF4F7F2);
+    private static final Color MUTED = new Color(0xA7B4D3);
+    private static final Color DARK_TAG = new Color(0x14213D);
+
+    private static final int GRID_X = 328;
+    private static final int GRID_Y = 100;
+    private static final int CARD_WIDTH = 146;
+    private static final int CARD_HEIGHT = 126;
+    private static final int CARD_GAP = 10;
+    private static final Rectangle PREVIEW_PANEL = new Rectangle(18, 88, 286, 430);
 
     private final PlayerData data;
     private final ShopCharacter[] chars = ShopCharacter.ALL;
+    private final BufferedImage trainingCourtBackground;
     private final Runnable onBack;
     private final Runnable onEquipped;
+    private final boolean femalePlayerSelected;
     private final Runnable sync = this::repaint;
     private final Timer timer = new Timer(16, e -> tick());
 
-    private final Rectangle back = new Rectangle(20, 16, 130, 44);
-    private final Rectangle buy = new Rectangle(40, 458, 170, 44);
-    private final Rectangle equip = new Rectangle(225, 458, 170, 44);
-    private final Rectangle yes = new Rectangle(310, 310, 160, 46);
-    private final Rectangle no = new Rectangle(490, 310, 160, 46);
-    private final Rectangle ok = new Rectangle(400, 310, 160, 46);
+    private final Rectangle back = new Rectangle(18, 14, 126, 42);
+    private final Rectangle action = new Rectangle(36, 456, 250, 46);
+    private final Rectangle yes = new Rectangle(310, 300, 160, 44);
+    private final Rectangle no = new Rectangle(490, 300, 160, 44);
 
-    private enum Dialog { NONE, CONFIRM, NO_COINS }
+    private enum Dialog { NONE, CONFIRM }
     private Dialog dialog = Dialog.NONE;
     private Point mouse = new Point(-1, -1);
     private boolean pressed;
     private int selected;
     private float fade = 1f, slide = 0f;
+    private double animationTime;
     private String toast = "";
     private int toastTicks;
 
     public ShopInterface(PlayerData data, Runnable onBack, Runnable onEquipped) {
+        this(data, onBack, onEquipped, false);
+    }
+
+    public ShopInterface(PlayerData data, Runnable onBack, Runnable onEquipped,
+                         boolean femalePlayerSelected) {
         this.data = data;
         this.onBack = onBack;
         this.onEquipped = onEquipped;
+        this.femalePlayerSelected = femalePlayerSelected;
+        trainingCourtBackground = AssetLoader.loadImage("trainingcourt");
+        if (trainingCourtBackground == null) {
+            throw new IllegalStateException("Could not load assets/trainingcourt.png");
+        }
         setPreferredSize(new Dimension(W, H));
         setBackground(Color.BLACK);
-        for (int i = 0; i < chars.length; i++)
-            if (chars[i].id.equals(data.getEquipped())) selected = i;
+        synchronizeEquippedCharacter();
+        selectInitialCharacter();
 
         MouseAdapter m = new MouseAdapter() {
             @Override public void mouseMoved(MouseEvent e) { move(e); }
@@ -64,6 +91,11 @@ public class ShopInterface extends JPanel {
 
     /** Opens the shop inside the game window; Back restores the map exactly as it was. */
     public static void open(JFrame frame, PlayerData data, Runnable onBack, Runnable onEquipped) {
+        open(frame, data, onBack, onEquipped, false);
+    }
+
+    public static void open(JFrame frame, PlayerData data, Runnable onBack, Runnable onEquipped,
+                            boolean femalePlayerSelected) {
         Container menu = frame.getContentPane();
         ShopInterface shop = new ShopInterface(data, () -> {
             frame.setContentPane(menu);
@@ -71,12 +103,46 @@ public class ShopInterface extends JPanel {
             frame.repaint();
             menu.requestFocusInWindow();
             onBack.run();
-        }, onEquipped);
+        }, onEquipped, femalePlayerSelected);
         shop.setPreferredSize(menu.getSize());
         frame.setContentPane(shop);
         frame.revalidate();
         frame.repaint();
         shop.requestFocusInWindow();
+    }
+
+    private void synchronizeEquippedCharacter() {
+        ShopCharacter equipped = ShopCharacter.byId(data.getEquipped());
+        if (equipped.female == femalePlayerSelected) return;
+
+        for (ShopCharacter character : chars) {
+            if (character.female != femalePlayerSelected || !data.owns(character.id)) continue;
+            try {
+                data.equip(character.id);
+            } catch (IllegalStateException ex) {
+                say("Could not save the matching character.");
+                return;
+            }
+            onEquipped.run();
+            say(character.name + " equipped for your "
+                    + (femalePlayerSelected ? "female" : "male") + " profile.");
+            return;
+        }
+    }
+
+    private void selectInitialCharacter() {
+        int firstMatchingCharacter = -1;
+        for (int i = 0; i < chars.length; i++) {
+            ShopCharacter character = chars[i];
+            if (character.id.equals(data.getEquipped())) {
+                selected = i;
+                return;
+            }
+            if (firstMatchingCharacter < 0 && character.female == femalePlayerSelected) {
+                firstMatchingCharacter = i;
+            }
+        }
+        if (firstMatchingCharacter >= 0) selected = firstMatchingCharacter;
     }
 
     @Override public void addNotify() {
@@ -94,6 +160,7 @@ public class ShopInterface extends JPanel {
     private void tick() {
         fade = Math.max(0f, fade - 0.07f);
         slide *= 0.8f;
+        animationTime += 0.016;
         if (toastTicks > 0) toastTicks--;
         repaint();
     }
@@ -114,20 +181,31 @@ public class ShopInterface extends JPanel {
         } catch (Exception ex) {
             mouse = new Point(-1, -1);
         }
-        boolean hand = false;
-        Rectangle[] targets = dialog == Dialog.CONFIRM ? new Rectangle[]{yes, no}
-                : dialog == Dialog.NO_COINS ? new Rectangle[]{ok}
-                : new Rectangle[]{back, buy, equip,
-                        slot(0), slot(1), slot(2), slot(3), slot(4), slot(5),
-                        slot(6), slot(7), slot(8), slot(9), slot(10)};
-        for (Rectangle r : targets) hand |= r.contains(mouse);
+        boolean hand;
+        if (dialog == Dialog.CONFIRM) {
+            hand = yes.contains(mouse) || no.contains(mouse);
+        } else {
+            hand = back.contains(mouse) || action.contains(mouse) && canActivateAction();
+            for (int i = 0; i < chars.length; i++) {
+                hand |= slot(i).contains(mouse);
+            }
+        }
         setCursor(Cursor.getPredefinedCursor(hand ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR));
     }
 
     private Rectangle slot(int i) {
         int column = i % 4;
         int row = i / 4;
-        return new Rectangle(430 + column * 126, 90 + row * 126, 116, 116);
+        return new Rectangle(
+                GRID_X + column * (CARD_WIDTH + CARD_GAP),
+                GRID_Y + row * (CARD_HEIGHT + CARD_GAP),
+                CARD_WIDTH, CARD_HEIGHT);
+    }
+
+    private boolean canActivateAction() {
+        ShopCharacter character = chars[selected];
+        return !character.id.equals(data.getEquipped())
+                && (data.owns(character.id) || data.getCoins() >= character.price);
     }
 
     private void select(int i) {
@@ -148,21 +226,23 @@ public class ShopInterface extends JPanel {
             if (yes.contains(p)) {
                 dialog = Dialog.NONE;
                 try {
-                    if (data.buy(c.id, c.price)) say("You bought " + c.name + "!");
+                    if (data.buy(c.id, c.price)) {
+                        say("You bought " + c.name + "!");
+                    } else {
+                        say("Purchase is no longer available.");
+                    }
                 } catch (IllegalStateException ex) {
                     say("Could not save your purchase.");
                 }
             } else if (no.contains(p)) dialog = Dialog.NONE;
             return;
         }
-        if (dialog == Dialog.NO_COINS) {
-            if (ok.contains(p)) dialog = Dialog.NONE;
-            return;
-        }
         if (back.contains(p)) onBack.run();
-        else if (buy.contains(p) && !data.owns(c.id))
-            dialog = data.getCoins() >= c.price ? Dialog.CONFIRM : Dialog.NO_COINS;
-        else if (equip.contains(p) && data.owns(c.id) && !c.id.equals(data.getEquipped())) {
+        else if (action.contains(p) && canActivateAction()) {
+            if (!data.owns(c.id)) {
+                dialog = Dialog.CONFIRM;
+                return;
+            }
             try {
                 data.equip(c.id);
                 onEquipped.run();
@@ -184,67 +264,33 @@ public class ShopInterface extends JPanel {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 
-        g.setColor(COURT);
+        g.setColor(BACKGROUND);
         g.fillRect(0, 0, W, H);
-        g.setColor(GRASS);
-        g.fillRect(0, 440, W, 100);
-        g.setColor(CHALK);
-        g.fillRect(0, 440, W, 4);
-        g.setColor(INK);
-        g.fillRect(0, 0, W, 72);
+        g.setColor(RED);
+        g.fillRect(0, 0, W, 76);
+        g.setColor(GOLD);
+        g.fillRect(0, 72, W, 4);
 
-        text(g, "CHARACTER SHOP", W / 2, 47, 32, BALL);
-        button(g, back, "< BACK", CORAL, true);
-        box(g, new Rectangle(760, 16, 180, 44), CHALK);
-        g.setColor(new Color(0xFFC300));
-        g.fillRect(774, 28, 20, 20);
-        text(g, data.getCoins() + " coins", 868, 45, 18, INK);
-        if (toastTicks > 0) text(g, toast, 580, 105, 20, CHALK);
+        button(g, back, "< BACK", CHALK, true);
+        text(g, "CHARACTER SHOP", W / 2, 49, 30, GOLD);
+        drawCoinBalance(g);
+        if (toastTicks > 0) text(g, toast, GRID_X + 307, 92, 12, CHALK);
 
-        ShopCharacter c = chars[selected];
-        boolean owned = data.owns(c.id), equipped = c.id.equals(data.getEquipped());
-        box(g, new Rectangle(30, 90, 380, 350), equipped ? BALL : CHALK);
-        Graphics2D inner = (Graphics2D) g.create();
-        inner.clipRect(36, 96, 368, 338);
-        inner.translate((int) slide, 0);
-        c.draw(inner, new Rectangle(50, 108, 340, 250));
-        text(inner, c.name, 220, 389, 26, INK);
-        text(inner, c.price == 0 ? "FREE" : c.price + " coins", 220, 421, 20, CORAL);
-        inner.dispose();
-
-        button(g, buy, owned ? "OWNED" : "BUY", CORAL, !owned);
-        button(g, equip, equipped ? "EQUIPPED" : "EQUIP", BALL, owned && !equipped);
-
+        drawPreview(g, chars[selected]);
         for (int i = 0; i < chars.length; i++) {
-            Rectangle r = slot(i);
-            boolean eq = chars[i].id.equals(data.getEquipped());
-            boolean isOwned = data.owns(chars[i].id);
-            box(g, r, i == selected ? BALL : r.contains(mouse) && dialog == Dialog.NONE
-                    ? new Color(0xBDE0FE) : isOwned ? GRASS : GREY);
-            chars[i].draw(g, new Rectangle(r.x + 8, r.y + 8, r.width - 16, r.height - 38));
-            text(g, chars[i].name, r.x + r.width / 2, r.y + r.height - 24, 11, INK);
-            String tag = eq ? "EQUIPPED" : isOwned ? "OWNED" : chars[i].price + " COINS";
-            if (eq) {
-                g.setColor(BALL);
-                g.fillRect(r.x + 4, r.y + r.height - 18, r.width - 8, 14);
-            }
-            text(g, tag, r.x + r.width / 2, r.y + r.height - 7, 9, INK);
+            drawCharacterCard(g, i);
         }
+        drawCollectionCard(g);
 
         if (dialog != Dialog.NONE) {
             g.setColor(new Color(0, 0, 0, 170));
             g.fillRect(0, 0, W, H);
-            box(g, new Rectangle(240, 160, 480, 220), CHALK);
-            if (dialog == Dialog.CONFIRM) {
-                text(g, "Buy " + c.name + "?", 480, 215, 26, INK);
-                text(g, "This will spend " + c.price + " coins.", 480, 260, 18, INK);
-                button(g, yes, "CONFIRM", BALL, true);
-                button(g, no, "CANCEL", CORAL, true);
-            } else {
-                text(g, "Not enough coins", 480, 215, 26, CORAL);
-                text(g, "You need " + (c.price - data.getCoins()) + " more for " + c.name + ".", 480, 260, 18, INK);
-                button(g, ok, "OK", BALL, true);
-            }
+            ShopCharacter character = chars[selected];
+            box(g, new Rectangle(240, 164, 480, 212), CHALK);
+            text(g, "BUY " + character.name + "?", 480, 218, 26, INK);
+            text(g, "This will spend " + character.price + " coins.", 480, 258, 18, INK);
+            button(g, yes, "CONFIRM", GOLD, true);
+            button(g, no, "CANCEL", RED, true);
         }
 
         if (fade > 0) {
@@ -252,6 +298,171 @@ public class ShopInterface extends JPanel {
             g.fillRect(0, 0, W, H);
         }
         g.dispose();
+    }
+
+    private void drawCoinBalance(Graphics2D g) {
+        Rectangle balance = new Rectangle(778, 14, 164, 44);
+        box(g, balance, INK);
+        g.setColor(GOLD);
+        g.fillOval(balance.x + 13, balance.y + 12, 20, 20);
+        g.setColor(new Color(0xE99B1C));
+        g.fillOval(balance.x + 18, balance.y + 17, 10, 10);
+        text(g, Long.toString(data.getCoins()), balance.x + 105, balance.y + 29, 18, CHALK);
+    }
+
+    private void drawPreview(Graphics2D g, ShopCharacter character) {
+        box(g, PREVIEW_PANEL, GOLD);
+        g.setColor(PANEL);
+        g.fillRect(PREVIEW_PANEL.x + 4, PREVIEW_PANEL.y + 4,
+                PREVIEW_PANEL.width - 8, PREVIEW_PANEL.height - 8);
+        Rectangle court = new Rectangle(
+                PREVIEW_PANEL.x + 4, PREVIEW_PANEL.y + 4,
+                PREVIEW_PANEL.width - 8, 238);
+        Graphics2D background = (Graphics2D) g.create();
+        background.clip(court);
+        double backgroundScale = Math.max(
+                court.width / (double) trainingCourtBackground.getWidth(),
+                court.height / (double) trainingCourtBackground.getHeight());
+        int backgroundWidth = (int) Math.round(trainingCourtBackground.getWidth() * backgroundScale);
+        int backgroundHeight = (int) Math.round(trainingCourtBackground.getHeight() * backgroundScale);
+        background.drawImage(trainingCourtBackground,
+                court.x + (court.width - backgroundWidth) / 2,
+                court.y + (court.height - backgroundHeight) / 2,
+                backgroundWidth, backgroundHeight, null);
+        background.dispose();
+
+        Graphics2D preview = (Graphics2D) g.create();
+        preview.clipRect(PREVIEW_PANEL.x + 4, PREVIEW_PANEL.y + 4,
+                PREVIEW_PANEL.width - 8, 238);
+        preview.translate(0, Math.sin(animationTime * 2.2) * 3.0);
+        preview.translate((int) slide, 0);
+        character.draw(preview, new Rectangle(
+                PREVIEW_PANEL.x + 48, PREVIEW_PANEL.y + 12, 190, 228));
+        preview.dispose();
+
+        boolean owned = data.owns(character.id);
+        boolean equipped = character.id.equals(data.getEquipped());
+        if (!owned) {
+            drawLockIcon(g,
+                    PREVIEW_PANEL.x + PREVIEW_PANEL.width - 44,
+                    PREVIEW_PANEL.y + 60, 32);
+        }
+        String details;
+        if (equipped) {
+            details = "CURRENTLY EQUIPPED";
+        } else if (owned) {
+            details = "OWNED - READY TO EQUIP";
+        } else if (data.getCoins() >= character.price) {
+            details = "BALANCE AFTER: " + (data.getCoins() - character.price) + " COINS";
+        } else {
+            details = "NEED " + (character.price - data.getCoins()) + " MORE COINS";
+        }
+        text(g, character.name.toUpperCase(), PREVIEW_PANEL.x + PREVIEW_PANEL.width / 2,
+                PREVIEW_PANEL.y + 282, 25, CHALK);
+        text(g, details, PREVIEW_PANEL.x + PREVIEW_PANEL.width / 2,
+                PREVIEW_PANEL.y + 311, 11, GOLD);
+
+        boolean enabled = canActivateAction();
+        Color actionColor = enabled
+                ? (data.owns(character.id) ? GREEN_BRIGHT : GOLD)
+                : INK;
+        button(g, action, getActionLabel(character), actionColor, enabled);
+    }
+
+    private String getActionLabel(ShopCharacter character) {
+        if (character.id.equals(data.getEquipped())) {
+            return "EQUIPPED";
+        }
+        if (data.owns(character.id)) {
+            return "EQUIP";
+        }
+        if (data.getCoins() >= character.price) {
+            return character.price == 0 ? "BUY - FREE" : "BUY - " + character.price;
+        }
+        return "LOCKED - NEED " + (character.price - data.getCoins());
+    }
+
+    private void drawCharacterCard(Graphics2D g, int index) {
+        Rectangle r = slot(index);
+        ShopCharacter character = chars[index];
+        boolean isSelected = index == selected;
+        boolean owned = data.owns(character.id);
+        boolean equipped = character.id.equals(data.getEquipped());
+        boolean affordable = data.getCoins() >= character.price;
+
+        g.setColor(isSelected ? GOLD : owned ? GREEN_BRIGHT : INK);
+        g.fillRect(r.x, r.y, r.width, r.height);
+        g.setColor(owned ? GREEN : CARD);
+        g.fillRect(r.x + 3, r.y + 3, r.width - 6, r.height - 6);
+        if (!isSelected && !owned && r.contains(mouse) && dialog == Dialog.NONE) {
+            g.setColor(new Color(255, 255, 255, 18));
+            g.fillRect(r.x + 3, r.y + 3, r.width - 6, r.height - 6);
+        }
+
+        character.draw(g, new Rectangle(r.x + 10, r.y + 5, r.width - 20, 78));
+        if (!owned) {
+            drawLockIcon(g, r.x + r.width - 19, r.y + 68, 18);
+        }
+        text(g, character.name, r.x + r.width / 2, r.y + 94, 12, CHALK);
+
+        Rectangle tag = new Rectangle(r.x + 8, r.y + 99, r.width - 16, 19);
+        Color tagColor = owned ? GREEN_BRIGHT : affordable ? GOLD : DARK_TAG;
+        g.setColor(tagColor);
+        g.fillRect(tag.x, tag.y, tag.width, tag.height);
+        String label = equipped ? "EQUIPPED"
+                : owned ? "OWNED"
+                        : character.price == 0 ? "FREE" : character.price + " COINS";
+        text(g, label, r.x + r.width / 2, tag.y + 14, 9, owned ? INK : affordable ? INK : MUTED);
+    }
+
+    private void drawCollectionCard(Graphics2D g) {
+        Rectangle r = slot(chars.length);
+        int collected = 0;
+        for (ShopCharacter character : chars) {
+            if (data.owns(character.id)) {
+                collected++;
+            }
+        }
+        g.setColor(new Color(0x334574));
+        for (int x = r.x; x < r.x + r.width; x += 10) {
+            g.fillRect(x, r.y, 5, 3);
+            g.fillRect(x, r.y + r.height - 3, 5, 3);
+        }
+        for (int y = r.y; y < r.y + r.height; y += 10) {
+            g.fillRect(r.x, y, 3, 5);
+            g.fillRect(r.x + r.width - 3, y, 3, 5);
+        }
+        text(g, "COLLECTED", r.x + r.width / 2, r.y + 49, 10, MUTED);
+        text(g, collected + " / " + chars.length,
+                r.x + r.width / 2, r.y + 83, 24, GOLD);
+    }
+
+    private void drawLockIcon(Graphics2D g, int centerX, int centerY, int size) {
+        Graphics2D lock = (Graphics2D) g.create();
+        lock.setComposite(AlphaComposite.SrcOver.derive(0.48f));
+
+        int bodyWidth = size;
+        int bodyHeight = Math.max(8, size * 2 / 3);
+        int bodyX = centerX - bodyWidth / 2;
+        int bodyY = centerY - bodyHeight / 3;
+        int shackleWidth = Math.max(8, size * 3 / 5);
+        int shackleHeight = Math.max(8, size * 3 / 5);
+        int shackleX = centerX - shackleWidth / 2;
+        int shackleY = bodyY - shackleHeight / 2;
+
+        lock.setColor(CHALK);
+        lock.setStroke(new BasicStroke(Math.max(1.5f, size / 9.0f)));
+        lock.drawArc(shackleX, shackleY, shackleWidth, shackleHeight, 0, 180);
+        lock.setColor(GOLD);
+        lock.fillRoundRect(bodyX, bodyY, bodyWidth, bodyHeight,
+                Math.max(3, size / 5), Math.max(3, size / 5));
+        lock.setColor(INK);
+        lock.drawRoundRect(bodyX, bodyY, bodyWidth, bodyHeight,
+                Math.max(3, size / 5), Math.max(3, size / 5));
+        lock.fillOval(centerX - Math.max(1, size / 12),
+                bodyY + bodyHeight / 4, Math.max(2, size / 6), Math.max(2, size / 6));
+        lock.fillRect(centerX - 1, bodyY + bodyHeight / 2, 2, bodyHeight / 4);
+        lock.dispose();
     }
 
     private static Font font(int size) { return new Font(Font.MONOSPACED, Font.BOLD, size); }
@@ -273,12 +484,21 @@ public class ShopInterface extends JPanel {
     }
 
     private void button(Graphics2D g, Rectangle r, String label, Color color, boolean enabled) {
-        boolean modalButton = r == yes || r == no || r == ok;
+        boolean modalButton = r == yes || r == no;
         boolean hover = enabled && r.contains(mouse) && (dialog == Dialog.NONE || modalButton);
         int shift = hover ? (pressed ? 3 : -2) : 0;
         Rectangle d = new Rectangle(r.x, r.y + shift, r.width, r.height);
-        box(g, d, !enabled ? GREY : hover ? color.brighter() : color);
-        text(g, label, d.x + d.width / 2, d.y + d.height / 2 + 7, 20, INK);
+        box(g, d, !enabled ? DARK_TAG : hover ? color.brighter() : color);
+        int textSize = 20;
+        while (textSize > 9) {
+            g.setFont(font(textSize));
+            if (g.getFontMetrics().stringWidth(label) <= d.width - 16) {
+                break;
+            }
+            textSize--;
+        }
+        text(g, label, d.x + d.width / 2, d.y + d.height / 2 + textSize / 3,
+                textSize, enabled ? INK : MUTED);
     }
 
     /** Run this file alone to test the shop. */

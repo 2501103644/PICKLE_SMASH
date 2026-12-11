@@ -1438,7 +1438,8 @@ public class PickleSmashCityMap extends JPanel
         closeDialogue();
         nearbyLandmark = null;
         currentScene = Scene.SHOP;
-        ShopInterface.open(frame, playerData, this::leaveShop, this::applyEquippedCharacter);
+        ShopInterface.open(frame, playerData, this::leaveShop, this::applyEquippedCharacter,
+                femalePlayerSelected);
     }
 
     private void leaveShop() {
@@ -1449,7 +1450,12 @@ public class PickleSmashCityMap extends JPanel
     }
 
     private void applyEquippedCharacter() {
-        setPlayerJerseyColor(ShopCharacter.byId(playerData.getEquipped()).getJerseyColor());
+        ShopCharacter character = ShopCharacter.byId(playerData.getEquipped());
+        setPlayerFemale(character.female);
+        setPlayerJerseyColor(character.getJerseyColor());
+        if (trainingCourt != null) {
+            trainingCourt.setPlayerCharacter(playerAnimationSprites, character.female);
+        }
     }
 
     private static boolean isStoreLandmark(Landmark landmark) {

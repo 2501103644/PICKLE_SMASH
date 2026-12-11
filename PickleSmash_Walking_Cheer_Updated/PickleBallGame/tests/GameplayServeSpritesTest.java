@@ -5,6 +5,7 @@ public final class GameplayServeSpritesTest {
     }
 
     public static void main(String[] args) {
+        verifiesFemaleMapSpritesRemainTransparent();
         BufferedImage[] frames = GameplayServeSprites.load("femaleserving");
         require(frames.length == 5, "The female serving sequence should contain five frames.");
         require(GameplayServeSprites.load("player_serve").length == 5,
@@ -68,6 +69,32 @@ public final class GameplayServeSpritesTest {
             }
         }
         System.out.println("GameplayServeSpritesTest passed.");
+    }
+
+    private static void verifiesFemaleMapSpritesRemainTransparent() {
+        BufferedImage[][][] sprites = PickleSmashCityMap.extractFemaleAnimationSprites(
+                AssetLoader.loadImage("female_animation2"));
+        require(sprites.length == 2, "The female map sheet should provide idle and walk animations.");
+        for (BufferedImage[][] animation : sprites) {
+            require(animation.length == 4, "Each female map animation should include four directions.");
+            for (BufferedImage[] direction : animation) {
+                require(direction.length == 4, "Each female map direction should include four frames.");
+                for (BufferedImage frame : direction) {
+                    require((frame.getRGB(0, 0) >>> 24) == 0,
+                            "Female map sprite backgrounds should be transparent.");
+                    boolean hasVisiblePixels = false;
+                    for (int y = 0; y < frame.getHeight() && !hasVisiblePixels; y++) {
+                        for (int x = 0; x < frame.getWidth(); x++) {
+                            if ((frame.getRGB(x, y) >>> 24) > 20) {
+                                hasVisiblePixels = true;
+                                break;
+                            }
+                        }
+                    }
+                    require(hasVisiblePixels, "Every female map frame should retain its character art.");
+                }
+            }
+        }
     }
 
     private static void require(boolean condition, String message) {
