@@ -55,6 +55,17 @@ public class PickleSmashCityMap extends JPanel
             { "Dex", "Lexie", "Manny" }
     };
 
+    private static String getMapOpponentName(GameLevel level, int opponentIndex) {
+        if (level == null || opponentIndex < 1 || opponentIndex > 3) {
+            return "";
+        }
+        int nameRow = level.ordinal() - 1;
+        if (nameRow < 0 || nameRow >= LEVEL_OPPONENT_NAMES.length) {
+            return level.getOpponent(opponentIndex).getName();
+        }
+        return LEVEL_OPPONENT_NAMES[nameRow][opponentIndex - 1];
+    }
+
     // Pre-rendered terrain, roads, and river tiles
     private BufferedImage worldBaseCache;
     private final TileMap tileMap = new TileMap();
@@ -2491,7 +2502,7 @@ public class PickleSmashCityMap extends JPanel
         g.setStroke(new BasicStroke(2f));
         g.drawRect(x, y, width, height);
 
-        String name = level.getOpponent(selectedOpponentIndex).getName();
+        String name = getMapOpponentName(level, selectedOpponentIndex);
         int nameScale = PickleBallHomeScreen.PixelFont.getWidth(name, 2, 1) <= 275 ? 2 : 1;
         PickleBallHomeScreen.PixelFont.draw(
                 g, name, x + 12, y + 13, nameScale, 1,
@@ -2610,7 +2621,7 @@ public class PickleSmashCityMap extends JPanel
                 drawOpponentLock(g, x + 72, cardY + 69);
             }
 
-            String opponentName = opponentIndex + ". " + level.getOpponent(opponentIndex).getName();
+            String opponentName = opponentIndex + ". " + getMapOpponentName(level, opponentIndex);
             int nameScale = PickleBallHomeScreen.PixelFont.getWidth(opponentName, 2, 1) <= 258
                     ? 2 : 1;
             PickleBallHomeScreen.PixelFont.draw(
@@ -2776,7 +2787,7 @@ public class PickleSmashCityMap extends JPanel
             if (!unlocked) {
                 drawOpponentLock(g, cardX + 121, cardY + 70);
             }
-            String opponentName = level.getOpponent(opponentIndex).getName();
+            String opponentName = getMapOpponentName(level, opponentIndex);
             int nameScale = PickleBallHomeScreen.PixelFont.getWidth(opponentName, 2, 1)
                     <= cardWidth - 12 ? 2 : 1;
             PickleBallHomeScreen.PixelFont.drawCentered(
@@ -2881,7 +2892,7 @@ public class PickleSmashCityMap extends JPanel
         }
 
         String opponentName = lastMatchWasTutorial ? "TRAINING TUTORIAL"
-                : level.getOpponent(opponentIndex).getName();
+                : getMapOpponentName(level, opponentIndex);
         String subtitle = level.getDisplayName() + " - " + opponentName;
         PickleBallHomeScreen.PixelFont.drawCentered(
                 g, subtitle, 550, 119, 2, 1, PickleBallHomeScreen.Palette.TEXT_WHITE);

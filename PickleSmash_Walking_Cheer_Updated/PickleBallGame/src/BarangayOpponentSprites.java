@@ -128,12 +128,14 @@ final class BarangayOpponentSprites extends OpponentAnimationSprites {
         } else {
             removeAnimationLabels(transparentSheet);
         }
-        int[][][] frameBounds = null;
-        int[][] frameBoundaries = null;
+        int[][][] frameBounds;
+        int[][] frameBoundaries;
         if (assetName.endsWith("pink_pickleball_character")) {
             frameBounds = PINK_FRAME_BOUNDS;
+            frameBoundaries = null;
         } else if (assetName.endsWith("chibi_paddle_game_animation")) {
             frameBounds = BLUE_FRAME_BOUNDS;
+            frameBoundaries = null;
         } else if (provincial) {
             int opponentNumber = assetName.charAt(assetName.length() - 1) - '1';
             if (opponentNumber < 0 || opponentNumber >= PROVINCIAL_FRAME_BOUNDARIES.length) {
@@ -141,26 +143,56 @@ final class BarangayOpponentSprites extends OpponentAnimationSprites {
                         "Unknown Provincial opponent sprite sheet: " + assetName);
             }
             frameBoundaries = PROVINCIAL_FRAME_BOUNDARIES[opponentNumber];
+            frameBounds = null;
         } else {
             throw new IllegalArgumentException("Unknown Barangay opponent sprite sheet: " + assetName);
         }
-        int rowCount = provincial ? frameBoundaries.length : frameBounds.length;
+        int rowCount;
+        if (provincial) {
+            if (frameBoundaries == null) {
+                throw new IllegalStateException("Provincial opponent frame boundaries are missing.");
+            }
+            rowCount = frameBoundaries.length;
+        } else {
+            if (frameBounds == null) {
+                throw new IllegalStateException("Barangay opponent frame bounds are missing.");
+            }
+            rowCount = frameBounds.length;
+        }
         BufferedImage[][] rows = new BufferedImage[rowCount][];
         for (int row = 0; row < rowCount; row++) {
-            int[] rowBounds = provincial
-                    ? PROVINCIAL_ROW_BOUNDS[row / 2]
-                    : ROW_BOUNDS[row];
-            int frameCount = provincial
-                    ? frameBoundaries[row].length - 1
-                    : frameBounds[row].length;
+            int[] rowBounds;
+            int frameCount;
+            if (provincial) {
+                if (frameBoundaries == null) {
+                    throw new IllegalStateException("Provincial opponent frame boundaries are missing.");
+                }
+                rowBounds = PROVINCIAL_ROW_BOUNDS[row / 2];
+                frameCount = frameBoundaries[row].length - 1;
+            } else {
+                if (frameBounds == null) {
+                    throw new IllegalStateException("Barangay opponent frame bounds are missing.");
+                }
+                rowBounds = ROW_BOUNDS[row];
+                frameCount = frameBounds[row].length;
+            }
             rows[row] = new BufferedImage[frameCount];
             for (int frame = 0; frame < frameCount; frame++) {
-                int left = provincial
-                        ? frameBoundaries[row][frame]
-                        : frameBounds[row][frame][0];
-                int right = provincial
-                        ? frameBoundaries[row][frame + 1]
-                        : frameBounds[row][frame][1];
+                int left;
+                int right;
+                if (provincial) {
+                    if (frameBoundaries == null) {
+                        throw new IllegalStateException("Provincial opponent frame boundaries are missing.");
+                    }
+                    left = frameBoundaries[row][frame];
+                    right = frameBoundaries[row][frame + 1];
+                } else {
+                    if (frameBounds == null) {
+                        throw new IllegalStateException("Barangay opponent frame bounds are missing.");
+                    }
+                    left = frameBounds[row][frame][0];
+                    right = frameBounds[row][frame][1];
+                }
                 int framePadding = assetName.endsWith("pink_pickleball_character")
                         && row == 5 && (frame == 2 || frame == 3) ? 6 : 0;
                 rows[row][frame] = cropCenteredFrame(
@@ -209,11 +241,6 @@ final class BarangayOpponentSprites extends OpponentAnimationSprites {
                 sheet.setRGB(x, y, sheet.getRGB(x, y) & 0x00FFFFFF);
             }
         }
-    }
-
-    private static BufferedImage cropCenteredFrame(
-            BufferedImage sheet, int left, int right, int top, int bottom) {
-        return cropCenteredFrame(sheet, left, right, top, bottom, false);
     }
 
     private static BufferedImage cropCenteredFrame(

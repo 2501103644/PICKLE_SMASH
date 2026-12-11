@@ -1949,7 +1949,7 @@ public class PickleBallHomeScreen extends JFrame {
                     maleGenderHitbox.width,
                     maleGenderHitbox.height,
                     Gender.MALE.label,
-                    hoveredGender == Gender.MALE || playerGender == Gender.MALE,
+                    hoveredGender == Gender.MALE,
                     false);
             drawBeveledButton(
                     g,
@@ -1958,7 +1958,7 @@ public class PickleBallHomeScreen extends JFrame {
                     femaleGenderHitbox.width,
                     femaleGenderHitbox.height,
                     Gender.FEMALE.label,
-                    hoveredGender == Gender.FEMALE || playerGender == Gender.FEMALE,
+                    hoveredGender == Gender.FEMALE,
                     false);
         }
 
